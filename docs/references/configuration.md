@@ -46,4 +46,4 @@ A line that is itself a shell script may pipe a value through `squote`, the one 
 
 A command renders at least one argument for some worktree.
 
-The default opens `claude` on the worktree's subject, and renders nothing for a worktree that has none. [`work config dump`](cli.md#config) prints it as written.
+The default opens `claude` on the worktree's subject, and renders nothing for a worktree that has none. For a ticket it runs `/implement <id>` in auto permission mode, which assumes [Matt Pocock's skills](https://github.com/mattpocock/skills). Other skills want a command of your own. [`work config dump`](cli.md#config) prints it as written.

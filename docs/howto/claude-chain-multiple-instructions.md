@@ -1,6 +1,6 @@
 # Claude: Chain multiple instructions
 
-Run `/simplify` after `/start` in the session a ticket's new worktree opens on.
+Run `/simplify` after `/implement` in the session a ticket's new worktree opens on.
 
 ## Prerequisites
 
@@ -17,14 +17,14 @@ Run `/simplify` after `/start` in the session a ticket's new worktree opens on.
    {{if eq .Source "beads"}}
    sh
    -c
-   claude -p --permission-mode auto "/start {{.ID}}" && claude --permission-mode auto --continue -n {{.Subject | squote}} /simplify
+   claude -p --permission-mode auto "/implement {{.ID}}" && claude --permission-mode auto --continue -n {{.Subject | squote}} /simplify
    {{end}}
    '''
    ```
 
 2. Check the value loads, with a name no bead has: `work nonexistent-bead`. It refuses the bead, not the file the value came from.
 
-3. Run `work <id>` on a ready ticket. `/start` streams into the terminal with no prompt box, and when its turn ends an interactive session opens titled `<id>: <title>`, carrying the turns `/start` already took.
+3. Run `work <id>` on a ready ticket. `/implement` streams into the terminal with no prompt box, and when its turn ends an interactive session opens titled `<id>: <title>`, carrying the turns `/implement` already took.
 
 ## See also
 

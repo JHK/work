@@ -12,7 +12,7 @@ A resolver answers before a worktree exists, turning an identifier into the plac
 
 ### beads
 
-The tracker, over `bd`. It names the bead behind a worktree, answering only for an id `bd` lists, creates the worktree, and lists the ready beads [the picker](cli.md#the-picker) and [the completion](cli.md#completion) offer. It fills [`.Subject`](#values) with `<id>: <title>`.
+The tracker, over `bd`. It names the bead behind a worktree, answering only for an id `bd` lists, creates the worktree, and lists the ready beads [the picker](cli.md#the-picker) and [the completion](cli.md#completion) offer, leaving out a bead labelled `needs-triage` or `needs-info`. It fills [`.Subject`](#values) with `<id>: <title>`.
 
 It also reaches into the action space: creating a ticket's worktree claims that ticket.
 
@@ -21,12 +21,11 @@ It also reaches into the action space: creating a ticket's worktree claims that 
 A ticket is vetted before its worktree is created, and one that cannot be worked is refused in a line naming why. Refused, in the order read:
 
 - a ticket already closed
-- a deferred ticket, in words naming `/refine`
+- a ticket labelled `needs-triage` or `needs-info`, in words naming `/triage <id>`
 - a ticket in any status but `open` or `in_progress`, named in the refusal
-- a ticket carrying no acceptance criteria, in words naming `/refine`
 - an open ticket the tracker does not list as ready, refused as blocked by an open dependency
 
-An epic is held to the first alone: refining it is what its worktree is for.
+The two labels and `/triage` assume [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels.
 
 Workability is [the flow's convention](../explanation/work-loop.md#workability-is-the-trackers-judgement).
 

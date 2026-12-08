@@ -27,12 +27,15 @@ func TestATicketThatCannotBeWorkedIsRefused(t *testing.T) {
 		{"in progress, its dependencies unasked", with(doable, func(b *ticket) { b.Status = "in_progress" }), false, "", false},
 		{"an open dependency", doable, false, "bd-1 is blocked by an open dependency", true},
 		{"closed", with(doable, func(b *ticket) { b.Status = "closed" }), false, "bd-1 is already closed", false},
-		{"unrefined", with(doable, func(b *ticket) { b.Status = "deferred" }), false, "bd-1 is unrefined; refine it first with /refine bd-1", false},
+		{"deferred", with(doable, func(b *ticket) { b.Status = "deferred" }), false, "bd-1 is deferred, not workable", false},
 		{"a status nothing is worked from", with(doable, func(b *ticket) { b.Status = "blocked" }), false, "bd-1 is blocked, not workable", false},
-		{"no acceptance criteria", with(doable, func(b *ticket) { b.Criteria = "  \n" }), false, "bd-1 has no acceptance criteria; refine it first with /refine bd-1", false},
-		{"a status outranking the criteria", with(doable, func(b *ticket) { b.Status, b.Criteria = "blocked", "" }), false, "bd-1 is blocked, not workable", false},
-		{"an epic asked for none of it", with(epic, func(b *ticket) { b.Status, b.Criteria = "deferred", "" }), false, "", false},
-		{"a closed epic", with(epic, func(b *ticket) { b.Status = "closed" }), false, "bd-1 is already closed", false},
+		{"no acceptance criteria", with(doable, func(b *ticket) { b.Criteria = "  \n" }), true, "", true},
+		{"awaiting triage", with(doable, func(b *ticket) { b.Labels = []string{"needs-triage"} }), true, "bd-1 is labelled needs-triage; triage it first with /triage bd-1", false},
+		{"awaiting info", with(doable, func(b *ticket) { b.Labels = []string{"needs-info"} }), true, "bd-1 is labelled needs-info; triage it first with /triage bd-1", false},
+		{"a triage label outranking the status", with(doable, func(b *ticket) { b.Status, b.Labels = "deferred", []string{"needs-triage"} }), false, "bd-1 is labelled needs-triage; triage it first with /triage bd-1", false},
+		{"closed outranking a triage label", with(doable, func(b *ticket) { b.Status, b.Labels = "closed", []string{"needs-triage"} }), false, "bd-1 is already closed", false},
+		{"an open epic bd lists as ready", epic, true, "", true},
+		{"an open epic with an open dependency", epic, false, "bd-1 is blocked by an open dependency", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,7 +219,7 @@ func TestAPullRequestIsReachedHoweverItIsSpelled(t *testing.T) {
 func TestTheForgeIsAskedAheadOfTheTracker(t *testing.T) {
 	// A ticket the tracker calls 7, which is the spelling the forge reads as its own.
 	numbered := with(doable, func(b *ticket) { b.ID = "7" })
-	s := reviewing(t, []string{"beads"}, tracker(tickets(numbered), "[]"))
+	s := reviewing(t, []string{"beads"}, tracker(tickets(numbered)))
 
 	r := s.run("add", "7")
 
@@ -366,6 +369,25 @@ func TestThePickersRowsAreWhatEachIntegrationOffers(t *testing.T) {
 	rows := strings.Join(put.rows(), "\n")
 	require.Regexp(t, `⇄ pr-7\s+·\s+Review this`, plain(rows), "the forge's row is not what the picker was put up with")
 	require.Regexp(t, `◆ bd-1\s+·\s+Do a thing`, plain(rows), "the tracker's row is not what the picker was put up with")
+}
+
+// A ticket bd calls unblocked is still not offered while it waits on triage,
+// by the picker or the completion.
+func TestATicketAwaitingTriageIsNotOffered(t *testing.T) {
+	for _, label := range []string{"needs-triage", "needs-info"} {
+		t.Run(label, func(t *testing.T) {
+			put := putsUp(t)
+			waiting := with(doable, func(b *ticket) { b.ID, b.Labels = "bd-2", []string{"ready-for-agent", label} })
+			s := tracking(t, []ticket{doable, waiting}, []ticket{doable, waiting}, nil, "", put.dismisses())
+
+			r := s.run("add")
+			out := s.completes("add", "")
+
+			r.came(t, result{Code: 1, Asked: []string{listed, vetted, putUp}}, atOnce)
+			testenv.Equal(t, []string{"bd-1"}, retyped(put.rows()), "the picker offered a ticket awaiting triage")
+			testenv.Equal(t, []string{"bd-1"}, names(rows(out)), "the completion offered a ticket awaiting triage")
+		})
+	}
 }
 
 // The worktrees are still offered, and what work put to it is said: R5 of

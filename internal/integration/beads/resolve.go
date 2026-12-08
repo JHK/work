@@ -146,21 +146,14 @@ func (r *Resolver) Supply(t worktree.Tree) (worktree.Values, error) {
 
 // vet reports why the bead cannot be worked. Only the last rule asks bd anything.
 func (r *Resolver) vet(b bead) error {
+	label := b.awaiting()
 	switch {
 	case b.Status == "closed":
 		return fmt.Errorf("%s is already closed", b.ID)
-	// Refining an epic is what its worktree is for, and refining is what would
-	// supply the rest.
-	case b.Type == "epic":
-		return nil
-	case b.Status == "deferred":
-		return fmt.Errorf("%s is unrefined; refine it first with /refine %s", b.ID, b.ID)
-	// Ahead of the criteria check: /refine would move the bead out of the status
-	// that is the actual blocker.
+	case label != "":
+		return fmt.Errorf("%s is labelled %s; triage it first with /triage %s", b.ID, label, b.ID)
 	case b.Status != "open" && b.Status != "in_progress":
 		return fmt.Errorf("%s is %s, not workable", b.ID, b.Status)
-	case strings.TrimSpace(b.AcceptanceCriteria) == "":
-		return fmt.Errorf("%s has no acceptance criteria; refine it first with /refine %s", b.ID, b.ID)
 	case b.Status == "open":
 		ok, err := r.workable(b.ID)
 		if err != nil {

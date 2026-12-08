@@ -24,7 +24,7 @@ func TestEachLineOfABlockIsOneArgument(t *testing.T) {
 // guarding is a whole command behind one conditional on the source, which is
 // what a chain meant for the tracker's worktrees alone is written as.
 func guarding(source string) string {
-	return commandBlock(`{{if eq .Source "`+source+`"}}`, "claude", "--name={{.ID}}", "/start {{.ID}}", "{{end}}")
+	return commandBlock(`{{if eq .Source "`+source+`"}}`, "claude", "--name={{.ID}}", "/implement {{.ID}}", "{{end}}")
 }
 
 // One conditional opening the block and closing it guards every line between:
@@ -34,8 +34,8 @@ func TestOneConditionalGuardsEveryLineOfABlock(t *testing.T) {
 
 	r := s.hands("add", "bd-1")
 
-	r.came(t, result{Out: "[--name=bd-1][/start bd-1]",
-		Asked: append(worked("bd-1", s.at("bd-1"), "bd-1-do-a-thing"), "claude --name=bd-1 /start bd-1")})
+	r.came(t, result{Out: "[--name=bd-1][/implement bd-1]",
+		Asked: append(worked("bd-1", s.at("bd-1"), "bd-1-do-a-thing"), "claude --name=bd-1 /implement bd-1")})
 }
 
 // The source a command is guarded on is what these worktrees arm.
@@ -45,8 +45,8 @@ func TestANameOfYourOwnIsSourcedToGit(t *testing.T) {
 
 	r := s.hands("add", "scratch")
 
-	r.came(t, result{Out: "[--name=scratch][/start scratch]",
-		Asked: []string{"claude --name=scratch /start scratch"}})
+	r.came(t, result{Out: "[--name=scratch][/implement scratch]",
+		Asked: []string{"claude --name=scratch /implement scratch"}})
 }
 
 // A worktree the guard renders false for is created and its ticket claimed, then

@@ -26,7 +26,7 @@ const defaultCommand = `{{if .Subject}}
 claude
 {{if eq .Source "beads"}}--permission-mode=auto{{end}}
 --name={{.Subject}}
-{{if eq .Source "beads"}}/start {{.ID}}{{end}}
+{{if eq .Source "beads"}}/implement {{.ID}}{{end}}
 {{end}}
 `
 

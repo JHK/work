@@ -351,11 +351,12 @@ func (s *session) hands(args ...string) result {
 
 // ticket is one bead as bd answers a listing with it.
 type ticket struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	Type     string `json:"issue_type"`
-	Criteria string `json:"acceptance_criteria"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Type     string   `json:"issue_type"`
+	Criteria string   `json:"acceptance_criteria"`
+	Labels   []string `json:"labels,omitempty"`
 }
 
 // doable is a ticket every rule of the vetting lets through, which is the one a
@@ -394,7 +395,7 @@ func commandBlock(lines ...string) string {
 // ticketSessionOn is the compiled-in claude.command as a stand-in records it for
 // a ticket.
 func ticketSessionOn(id, title string) string {
-	return "claude --permission-mode=auto --name=" + id + ": " + title + " /start " + id
+	return "claude --permission-mode=auto --name=" + id + ": " + title + " /implement " + id
 }
 
 // putUp is the picker as a stand-in records being put up, which is one screen
@@ -405,8 +406,11 @@ const putUp = "fzf --height 40% --reverse --prompt " + prompt + " --ansi --delim
 // answers for an identifier: what there is, and which of it is unblocked.
 const (
 	listed = "bd list --all --limit 0 --json"
-	vetted = "bd ready --limit 0 --json"
+	vetted = "bd ready --limit 0 --exclude-label needs-triage --exclude-label needs-info --json"
 )
+
+// awaitingTriage are the labels a bead still to be triaged carries.
+var awaitingTriage = []string{"needs-triage", "needs-info"}
 
 // creates and claims are what work asks the tracker for a ticket's worktree
 // coming into being.
@@ -429,11 +433,19 @@ func pullRequests(origin string) string {
 }
 
 // tracker is a bd that answers the full listing with all and the readiness one
-// with ready, and makes the worktree work asks it for.
-func tracker(all, ready string) testenv.Stub {
+// with those of ready no triage label excludes, and makes the worktree work asks
+// it for. A readiness query excluding no label has no answer.
+func tracker(all string, ready ...ticket) testenv.Stub {
+	excluding := []string{"ready"}
+	for _, label := range awaitingTriage {
+		excluding = append(excluding, "--exclude-label", label)
+	}
+	triaged := slices.DeleteFunc(slices.Clone(ready), func(b ticket) bool {
+		return slices.ContainsFunc(b.Labels, func(l string) bool { return slices.Contains(awaitingTriage, l) })
+	})
 	return testenv.Stub{Name: "bd", Replies: []testenv.Reply{
 		{To: []string{"list"}, Says: all},
-		{To: []string{"ready"}, Says: ready},
+		{To: excluding, Says: tickets(triaged...)},
 		{To: []string{"worktree", "create"}, Shell: `git worktree add -q "$3" -b "$5"`},
 		{To: []string{"update"}},
 	}}
@@ -445,7 +457,7 @@ func tracker(all, ready string) testenv.Stub {
 // writes.
 func tracking(t *testing.T, all, ready []ticket, also []string, body string, answering ...testenv.Stub) *session {
 	t.Helper()
-	s := repository(t, append([]testenv.Stub{tracker(tickets(all...), tickets(ready...))}, answering...)...)
+	s := repository(t, append([]testenv.Stub{tracker(tickets(all...), ready...)}, answering...)...)
 	s.settings(integrationsOn(append([]string{"beads"}, also...)...) + body)
 	return s
 }

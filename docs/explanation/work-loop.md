@@ -6,8 +6,8 @@
 
 The one it was built against runs:
 
-1. **Capture.** An idea is filed cheaply as an unrefined ticket.
-2. **Refine.** The ticket is filled in until there is enough to judge whether it can be started.
+1. **Capture.** An idea is filed cheaply as an untriaged ticket.
+2. **Triage.** The ticket is filled in until there is enough to judge whether it can be started.
 3. **Work.** `work` opens the place to work on it, and everything from there happens inside the worktree, in an agent session or a shell or both in turn.
 4. **Review.** The change is read, by whoever or whatever the flow puts on it.
 5. **Land.** [Whatever that means here](#landing-is-the-persons-definition), after which the worktree can go.
@@ -34,7 +34,7 @@ What the tool contributes instead is a moment to hang a definition on: a worktre
 
 ## What is left out is not a missing feature
 
-Refining a ticket, opening a pull request, merging a branch and closing the ticket are judgements that want the work in front of you. None of them is navigation, so none is ever the tool's, however well an agent might one day be trusted with them.
+Triaging a ticket, opening a pull request, merging a branch and closing the ticket are judgements that want the work in front of you. None of them is navigation, so none is ever the tool's, however well an agent might one day be trusted with them.
 
 Nor is `work` answerable for the work itself, at either end. It gets a person or an agent to the place the work happens and takes the place away again; whether the work got done is not its business. Automation belongs at that moment instead, where a worktree just created can be a good place to resolve a ticket's context and turn an autonomous agent loose in a sandbox. Making that possible is the tool's part; doing it is not.
 
