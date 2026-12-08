@@ -135,23 +135,32 @@ func (r *Resolver) Create(p worktree.Place, path worktree.Path) error {
 	return err
 }
 
-// Supply spells out the ticket a worktree was made for.
+// Supply spells out the ticket a worktree was made for, and the labels it
+// carries.
 func (r *Resolver) Supply(t worktree.Tree) (worktree.Values, error) {
 	subject := string(t.ID)
 	if t.Label != "" {
 		subject += ": " + string(t.Label)
 	}
-	return worktree.Values{worktree.SubjectValue: subject}, nil
+	vals := worktree.Values{worktree.SubjectValue: subject}
+	if b, err := r.bead(t.ID); err == nil {
+		vals[worktree.LabelsValue] = b.Labels
+	}
+	return vals, nil
 }
 
 // vet reports why the bead cannot be worked. Only the last rule asks bd anything.
 func (r *Resolver) vet(b bead) error {
-	label := b.triageLabel()
+	label, child := b.triageLabel(), b.mapChildLabel()
 	switch {
 	case b.Status == "closed":
 		return fmt.Errorf("%s is already closed", b.ID)
 	case label != "":
 		return fmt.Errorf("%s is labelled %s; triage it first with /triage %s", b.ID, label, b.ID)
+	case child != "" && b.Parent == "":
+		return fmt.Errorf("%s is labelled %s but belongs to no map", b.ID, child)
+	case child != "":
+		return fmt.Errorf("%s is labelled %s; work it through its map with /wayfinder %s", b.ID, child, b.Parent)
 	case b.Status != "open" && b.Status != "in_progress":
 		return fmt.Errorf("%s is %s, not workable", b.ID, b.Status)
 	case b.Status == "open":

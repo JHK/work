@@ -84,3 +84,37 @@ func TestAnEmptyValueQuotesToAnEmptyWord(t *testing.T) {
 
 	r.came(t, result{Out: "[][last]", Asked: append(worked("bd-1", s.at("bd-1"), "bd-1"), "claude  last")})
 }
+
+// A command may branch on a label the ticket carries, which only a ticket
+// carrying it reaches.
+func TestACommandBranchesOnATicketsLabel(t *testing.T) {
+	tagged := with(doable, func(b *ticket) { b.Labels = []string{"ready-for-agent", "area:cli"} })
+	s := tracking(t, []ticket{tagged}, []ticket{tagged}, []string{"claude"},
+		commandBlock("claude", `{{if has "area:cli" .Labels}}--cli{{end}}`, `{{if has "area:web" .Labels}}--web{{end}}`), cutting)
+
+	r := s.hands("add", "bd-1")
+
+	r.came(t, result{Out: "[--cli]", Asked: append(worked("bd-1", s.at("bd-1"), "bd-1-do-a-thing"), "claude --cli")})
+}
+
+// A worktree no tracker answered for carries no labels, and a command naming
+// them still renders.
+func TestAWorktreeNoTrackerAnsweredForCarriesNoLabels(t *testing.T) {
+	labelled := commandBlock("claude", "{{.Name}}{{.Labels}}")
+	t.Run("git", func(t *testing.T) {
+		s := repository(t, cutting)
+		s.settings(integrationsOn("claude") + labelled)
+
+		r := s.hands("add", "scratch")
+
+		r.came(t, result{Out: "[scratch[]]", Asked: []string{"claude scratch[]"}})
+	})
+	t.Run("github", func(t *testing.T) {
+		s := reviewing(t, nil, cutting)
+		s.settings(integrationsOn("github", "claude") + labelled)
+
+		r := s.hands("add", "7")
+
+		r.came(t, result{Out: "[pr-7[]]", Asked: []string{"claude pr-7[]"}})
+	})
+}

@@ -12,7 +12,7 @@ A resolver answers before a worktree exists, turning an identifier into the plac
 
 ### beads
 
-The tracker, over `bd`. It names the bead behind a worktree, answering only for an id `bd` lists, creates the worktree, and lists the ready beads [the picker](cli.md#the-picker) and [the completion](cli.md#completion) offer, leaving out a bead labelled `needs-triage` or `needs-info`. It fills [`.Subject`](#values) with `<id>: <title>`.
+The tracker, over `bd`. It names the bead behind a worktree, answering only for an id `bd` lists, and creates the worktree. It lists the ready beads [the picker](cli.md#the-picker) and [the completion](cli.md#completion) offer, leaving out a bead labelled `needs-triage` or `needs-info` and a map's child. It fills [`.Subject`](#values) with `<id>: <title>`.
 
 It also reaches into the action space: creating a ticket's worktree claims that ticket.
 
@@ -22,10 +22,11 @@ A ticket is vetted before its worktree is created, and one that cannot be worked
 
 - a ticket already closed
 - a ticket labelled `needs-triage` or `needs-info`, in words naming `/triage <id>`
+- a map's child, labelled `wayfinder:<type>` other than `wayfinder:map`, in words naming `/wayfinder <parent>`, or that it belongs to no map
 - a ticket in any status but `open` or `in_progress`, named in the refusal
 - an open ticket the tracker does not list as ready, refused as blocked by an open dependency
 
-These labels and `/triage` assume [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels.
+These labels, `/triage` and `/wayfinder` assume [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels.
 
 Workability is [the flow's convention](../explanation/work-loop.md#workability-is-the-trackers-judgement).
 
@@ -43,7 +44,7 @@ An action runs on the worktree that now exists, and is handed the values below.
 
 ### Values
 
-Every value is always rendered, empty where nothing behind the worktree has one. The core fills all but `.Subject`, which the [resolver that answered](#resolvers) spells out.
+Every value is always rendered, empty where nothing behind the worktree has one. The core fills all but `.Subject` and `.Labels`, which the [resolver that answered](#resolvers) fills.
 
 | Value | Is |
 |---|---|
@@ -53,6 +54,7 @@ Every value is always rendered, empty where nothing behind the worktree has one.
 | `.Name` | what the target is retyped as: the ticket id, `pr-<n>`, or the branch |
 | `.Dir` | the worktree, which the process has already changed into |
 | `.Subject` | the target spelled out, as its resolver reads it |
+| `.Labels` | the ticket's labels, a list; empty for a pull request or a name |
 
 ### mise
 

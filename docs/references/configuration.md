@@ -42,8 +42,8 @@ A pattern places `.ID`, which is how a ticket's worktree is found again. A ticke
 
 `claude.command` is a command run without a shell, written as one [Go template](https://pkg.go.dev/text/template) over [the values a worktree carries](integrations.md#values), in a TOML multiline literal string. It is rendered whole, then read a line at a time: each non-blank line is one argument, trimmed.
 
-A line that is itself a shell script may pipe a value through `squote`, the one filter there is: the value as one word of that shell, in single quotes.
+A line that is itself a shell script may pipe a value through `squote`: the value as one word of that shell, in single quotes. `has "<label>" .Labels` tests whether the worktree carries a label.
 
-A command renders at least one argument for some worktree.
+A command renders at least one argument for some worktree. An arm only a specific label reaches is not rendered at load, so an error in it surfaces first at the handoff.
 
-The default opens `claude` on the worktree's subject, and renders nothing for a worktree that has none. For a ticket it runs `/implement <id>` in auto permission mode, which assumes [Matt Pocock's skills](https://github.com/mattpocock/skills). Other skills want a command of your own. [`work config dump`](cli.md#config) prints it as written.
+The default opens `claude` on the worktree's subject, and renders nothing for a worktree that has none. For a ticket it runs in auto permission mode, on a prompt its labels choose: `/wayfinder <id>` for `wayfinder:map`, else `/implement <id>` for `ready-for-agent`, else none. This assumes [Matt Pocock's skills](https://github.com/mattpocock/skills). Other skills want a command of your own. [`work config dump`](cli.md#config) prints it as written.

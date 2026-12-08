@@ -26,6 +26,10 @@ The verb earns its keep by what it surfaces: whether there is a worktree at all,
 
 A tracker that can say which of its tickets are workable keeps vague or unaligned work from becoming a checkout an agent is turned loose in. That judgement is the tracker's, encoded rather than invented. Work the tracker calls unworkable is refused with the reason.
 
+## Triage says what a fresh worktree is handed
+
+Triage settles who takes a ticket up as well as whether it can be started, and the default handoff follows that. Work triaged for an agent opens on the prompt that takes it up. Work triaged for a person opens on a bare session, because an agent turned loose on work meant for judgement starts the wrong job.
+
 ## Landing is the person's definition
 
 Nothing in the tool defines landing. The branch reaching `main`, the worktree going away and the ticket closing need not be one moment, and need not fall in that order. A worktree may earn its keep well past the merge, for the experiments that follow it. A ticket may not count as delivered until what it changed is running in production. A change small enough may do without the ceremony altogether. The tracker someone keeps for their own work need not be the one their team keeps.

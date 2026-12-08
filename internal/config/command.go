@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -26,7 +27,10 @@ const defaultCommand = `{{if .Subject}}
 claude
 {{if eq .Source "beads"}}--permission-mode=auto{{end}}
 --name={{.Subject}}
-{{if eq .Source "beads"}}/implement {{.ID}}{{end}}
+{{if eq .Source "beads"}}
+{{if has "wayfinder:map" .Labels}}/wayfinder {{.ID}}
+{{else if has "ready-for-agent" .Labels}}/implement {{.ID}}{{end}}
+{{end}}
 {{end}}
 `
 
@@ -39,12 +43,16 @@ type Command struct{ tmpl }
 var valueNames = worktree.ValueNames()
 
 // A name outside [worktree.ValueNames] fails the render rather than rendering
-// empty. Every one of them is supplied, empty where nothing behind the worktree
-// has one.
+// empty. Every one of them is supplied, [worktree.Unset] where nothing behind
+// the worktree has one.
 func knownValues(vals worktree.Values) map[string]any {
 	d := make(map[string]any, len(valueNames))
 	for _, name := range valueNames {
-		d[string(name)] = vals[name]
+		v, ok := vals[name]
+		if !ok {
+			v = worktree.Unset(name)
+		}
+		d[string(name)] = v
 	}
 	return d
 }
@@ -63,16 +71,20 @@ func joined[T ~string](names []T, sep string) string {
 // with anything.
 const mark = "x"
 
-// Crossing the sources in is what reaches an arm naming one, which would
-// otherwise render for the first time at the handoff.
+// Crossing the sources and the labels in is what reaches an arm naming one,
+// which would otherwise render for the first time at the handoff.
 func probes() []map[string]any {
 	sources := KnownSources()
-	out := make([]map[string]any, 0, 2*len(sources))
+	labelSets := [][]string{{}, {mark}}
+	out := make([]map[string]any, 0, 2*len(labelSets)*len(sources))
 	for _, value := range []string{"", mark} {
-		for _, source := range sources {
-			d := everyValue(value)
-			d[string(worktree.SourceValue)] = string(source)
-			out = append(out, d)
+		for _, labels := range labelSets {
+			for _, source := range sources {
+				d := everyValue(value)
+				d[string(worktree.SourceValue)] = string(source)
+				d[string(worktree.LabelsValue)] = labels
+				out = append(out, d)
+			}
 		}
 	}
 	return out
@@ -98,9 +110,11 @@ func (c *Command) UnmarshalTOML(v any) error {
 	return err
 }
 
-// commandFuncs are the filters a command may pipe a value through, named as
-// sprig names them.
-var commandFuncs = template.FuncMap{"squote": shellQuote}
+// commandFuncs are the functions a command may call, named as sprig names them.
+var commandFuncs = template.FuncMap{"squote": shellQuote, "has": has}
+
+// has reports whether the list holds the needle.
+func has(needle string, list []string) bool { return slices.Contains(list, needle) }
 
 // shellQuote is the value as one word of a POSIX shell. Single quotes hold every
 // other character, and a single quote closes them, escapes and reopens.

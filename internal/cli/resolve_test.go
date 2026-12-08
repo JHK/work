@@ -33,6 +33,12 @@ func TestATicketThatCannotBeWorkedIsRefused(t *testing.T) {
 		{"awaiting info", with(doable, func(b *ticket) { b.Labels = []string{"needs-info"} }), true, "bd-1 is labelled needs-info; triage it first with /triage bd-1", false},
 		{"a triage label outranking the status", with(doable, func(b *ticket) { b.Status, b.Labels = "deferred", []string{"needs-triage"} }), false, "bd-1 is labelled needs-triage; triage it first with /triage bd-1", false},
 		{"closed outranking a triage label", with(doable, func(b *ticket) { b.Status, b.Labels = "closed", []string{"needs-triage"} }), false, "bd-1 is already closed", false},
+		{"a map", with(doable, func(b *ticket) { b.Labels = []string{"wayfinder:map"} }), true, "", true},
+		{"worked through its map", with(doable, func(b *ticket) { b.Labels, b.Parent = []string{"ready-for-agent", "wayfinder:research"}, "bd-0" }), true, "bd-1 is labelled wayfinder:research; work it through its map with /wayfinder bd-0", false},
+		{"worked through no map", with(doable, func(b *ticket) { b.Labels = []string{"wayfinder:research"} }), true, "bd-1 is labelled wayfinder:research but belongs to no map", false},
+		{"a map's child outranking the status", with(doable, func(b *ticket) { b.Status, b.Labels, b.Parent = "deferred", []string{"wayfinder:task"}, "bd-0" }), false, "bd-1 is labelled wayfinder:task; work it through its map with /wayfinder bd-0", false},
+		{"closed outranking a map's child", with(doable, func(b *ticket) { b.Status, b.Labels, b.Parent = "closed", []string{"wayfinder:task"}, "bd-0" }), false, "bd-1 is already closed", false},
+		{"a triage label outranking a map's child", with(doable, func(b *ticket) { b.Labels, b.Parent = []string{"wayfinder:task", "needs-triage"}, "bd-0" }), false, "bd-1 is labelled needs-triage; triage it first with /triage bd-1", false},
 		{"an open epic bd lists as ready", epic, true, "", true},
 		{"an open epic with an open dependency", epic, false, "bd-1 is blocked by an open dependency", true},
 	}
@@ -387,6 +393,23 @@ func TestATicketAwaitingTriageIsNotOffered(t *testing.T) {
 			testenv.Equal(t, []string{"bd-1"}, names(rows(out)), "the completion offered a ticket awaiting triage")
 		})
 	}
+}
+
+// A ticket bd calls unblocked is not offered where it is worked through its
+// map, by the picker or the completion. The map itself is.
+func TestATicketWorkedThroughItsMapIsNotOffered(t *testing.T) {
+	put := putsUp(t)
+	mapped := with(doable, func(b *ticket) { b.ID, b.Labels = "bd-2", []string{"wayfinder:map"} })
+	child := with(doable, func(b *ticket) { b.ID, b.Labels, b.Parent = "bd-3", []string{"wayfinder:research"}, "bd-2" })
+	all := []ticket{doable, mapped, child}
+	s := tracking(t, all, all, nil, "", put.dismisses())
+
+	r := s.run("add")
+	out := s.completes("add", "")
+
+	r.came(t, result{Code: 1, Asked: []string{listed, vetted, putUp}}, atOnce)
+	testenv.Equal(t, []string{"bd-1", "bd-2"}, retyped(put.rows()), "the picker offered other than the map and its peers")
+	testenv.Equal(t, []string{"bd-1", "bd-2"}, names(rows(out)), "the completion offered other than the map and its peers")
 }
 
 // The worktrees are still offered, and what work put to it is said: R5 of

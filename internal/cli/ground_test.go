@@ -356,11 +356,12 @@ type ticket struct {
 	Status string   `json:"status"`
 	Type   string   `json:"issue_type"`
 	Labels []string `json:"labels,omitempty"`
+	Parent string   `json:"parent,omitempty"`
 }
 
-// doable is a ticket every rule of the vetting lets through, which is the one a
-// case names where what the ticket says is not what it establishes.
-var doable = ticket{ID: "bd-1", Title: "Do a thing", Status: "open", Type: "task"}
+// doable is a ticket triaged for an agent that every rule of the vetting lets
+// through, which a case names where what the ticket says is not what it establishes.
+var doable = ticket{ID: "bd-1", Title: "Do a thing", Status: "open", Type: "task", Labels: []string{"ready-for-agent"}}
 
 // with is a ticket answering otherwise in one of its fields.
 func with(t ticket, f func(*ticket)) ticket {
@@ -392,7 +393,7 @@ func commandBlock(lines ...string) string {
 }
 
 // ticketSessionOn is the compiled-in claude.command as a stand-in records it for
-// a ticket.
+// a ticket ready for an agent.
 func ticketSessionOn(id, title string) string {
 	return "claude --permission-mode=auto --name=" + id + ": " + title + " /implement " + id
 }

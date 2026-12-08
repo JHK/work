@@ -70,3 +70,29 @@ func TestCarryOpensOnASessionTheCommandRendersFor(t *testing.T) {
 
 	r.came(t, result{Asked: []string{"claude --name=carried"}})
 }
+
+// The default command opens a map's session on the prompt that walks it, ahead
+// of an agent's, and opens on none where no label calls for one.
+func TestATicketsLabelsChooseThePromptItsSessionOpensOn(t *testing.T) {
+	tests := []struct {
+		name   string
+		labels []string
+		prompt string
+	}{
+		{"a map", []string{"wayfinder:map"}, " /wayfinder bd-1"},
+		{"a map ready for an agent", []string{"ready-for-agent", "wayfinder:map"}, " /wayfinder bd-1"},
+		{"ready for a human", []string{"ready-for-human"}, ""},
+		{"no label", nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bead := with(doable, func(b *ticket) { b.Labels = tt.labels })
+			s := tracking(t, []ticket{bead}, []ticket{bead}, []string{"claude"}, "", testenv.Stub{Name: "claude"})
+
+			r := s.hands("add", "bd-1")
+
+			r.came(t, result{Asked: append(worked("bd-1", s.at("bd-1"), "bd-1-do-a-thing"),
+				"claude --permission-mode=auto --name=bd-1: Do a thing"+tt.prompt)})
+		})
+	}
+}

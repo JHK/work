@@ -151,6 +151,12 @@ func TestASettingsFileWorkWillNotRead(t *testing.T) {
 		{"a value named inside a branch", "[claude]\ncommand = '''\nclaude {{with .Title}}{{$.Number}}{{end}}\n'''\n", "claude.command"},
 		// Only the arm a worktree the tracker answered for reaches names it.
 		{"a value named inside a source arm", "[claude]\ncommand = '''\nclaude {{if eq .Source \"beads\"}}{{.Number}}{{end}}\n'''\n", "claude.command"},
+		// Only a ticket carrying a label reaches the arm naming it.
+		{"a value named inside a label arm", "[claude]\ncommand = '''\nclaude {{if has \"x\" .Labels}}{{.Number}}{{end}}\n'''\n", "claude.command"},
+		// Only a worktree with a subject and no labels reaches it.
+		{"a value named for a subject without labels", "[claude]\ncommand = '''\nclaude {{if .Subject}}{{if not .Labels}}{{.Number}}{{end}}{{end}}\n'''\n", "claude.command"},
+		{"labels piped through squote", "[claude]\ncommand = '''\nclaude {{.Labels | squote}}\n'''\n", "claude.command"},
+		{"has asked of a value that is no list", "[claude]\ncommand = '''\nclaude {{if has \"x\" .Subject}}--x{{end}}\n'''\n", "claude.command"},
 		{"a command naming a filter that does not exist", "[claude]\ncommand = '''\nclaude {{.Subject | shout}}\n'''\n", "claude.command"},
 		{"a branch pattern naming squote", "[beads]\nbranch = \"{{.ID | squote}}\"\n", "beads.branch"},
 	}

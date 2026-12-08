@@ -89,9 +89,9 @@ type Integration interface {
 }
 
 // Values are what a command renders with, keyed by the name a template places
-// rather than by a field. A name nothing supplied renders empty, which is a
-// command element that drops out.
-type Values map[ValueName]string
+// rather than by a field. Each is a string, but for [LabelsValue], a []string. A
+// name nothing supplied renders as its [Unset] value.
+type Values map[ValueName]any
 
 // Merge takes in another set of values, leaving every name already set alone: the
 // first to set a name owns it.
@@ -111,12 +111,22 @@ const (
 	NameValue    ValueName = "Name"
 	DirValue     ValueName = "Dir"
 	SubjectValue ValueName = "Subject"
+	LabelsValue  ValueName = "Labels"
 )
 
 // ValueNames are those names, in the order a listing of them reads. A name
 // outside them is never supplied.
 func ValueNames() []ValueName {
-	return []ValueName{SourceValue, IDValue, TitleValue, NameValue, DirValue, SubjectValue}
+	return []ValueName{SourceValue, IDValue, TitleValue, NameValue, DirValue, SubjectValue, LabelsValue}
+}
+
+// Unset is what a name renders as where nothing supplied it: no labels for
+// [LabelsValue], empty text for every other.
+func Unset(name ValueName) any {
+	if name == LabelsValue {
+		return []string{}
+	}
+	return ""
 }
 
 // Supplier is an integration that knows values the core does not hold, the
