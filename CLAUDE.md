@@ -43,3 +43,17 @@ Cases that differ only in their input are one function over a table, each row a 
 A test file is named for the surface it covers. What two or more of a package's test files read lives in `ground_test.go` with `TestMain`; what one file reads stays in it, and no two stand-ins answer the same question. A test's name should carry what the case establishes; a comment above it only where the name cannot, in two lines at most. Both state the behaviour that ships, never the change between two commits: nothing names a rename, a replacement, or a spelling a past commit held.
 
 [internal/cli/](internal/cli/) is the worked example of a command's tests, [internal/config/](internal/config/) of a package's own.
+
+## Agent skills
+
+### Issue tracker
+
+Work is tracked in beads (`bd`, prefix `work-cli-`), not GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default roles, each label string equal to its role name, applied as bead labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context, held in the existing docs tree: no `GLOSSARY.md`, no `docs/adr/`. See `docs/agents/domain.md`.
