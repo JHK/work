@@ -146,7 +146,7 @@ func (r *Resolver) Supply(t worktree.Tree) (worktree.Values, error) {
 
 // vet reports why the bead cannot be worked. Only the last rule asks bd anything.
 func (r *Resolver) vet(b bead) error {
-	label := b.awaiting()
+	label := b.triageLabel()
 	switch {
 	case b.Status == "closed":
 		return fmt.Errorf("%s is already closed", b.ID)

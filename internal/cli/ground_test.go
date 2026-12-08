@@ -351,17 +351,16 @@ func (s *session) hands(args ...string) result {
 
 // ticket is one bead as bd answers a listing with it.
 type ticket struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Status   string   `json:"status"`
-	Type     string   `json:"issue_type"`
-	Criteria string   `json:"acceptance_criteria"`
-	Labels   []string `json:"labels,omitempty"`
+	ID     string   `json:"id"`
+	Title  string   `json:"title"`
+	Status string   `json:"status"`
+	Type   string   `json:"issue_type"`
+	Labels []string `json:"labels,omitempty"`
 }
 
 // doable is a ticket every rule of the vetting lets through, which is the one a
 // case names where what the ticket says is not what it establishes.
-var doable = ticket{ID: "bd-1", Title: "Do a thing", Status: "open", Type: "task", Criteria: "it works"}
+var doable = ticket{ID: "bd-1", Title: "Do a thing", Status: "open", Type: "task"}
 
 // with is a ticket answering otherwise in one of its fields.
 func with(t ticket, f func(*ticket)) ticket {

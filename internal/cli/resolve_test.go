@@ -29,7 +29,6 @@ func TestATicketThatCannotBeWorkedIsRefused(t *testing.T) {
 		{"closed", with(doable, func(b *ticket) { b.Status = "closed" }), false, "bd-1 is already closed", false},
 		{"deferred", with(doable, func(b *ticket) { b.Status = "deferred" }), false, "bd-1 is deferred, not workable", false},
 		{"a status nothing is worked from", with(doable, func(b *ticket) { b.Status = "blocked" }), false, "bd-1 is blocked, not workable", false},
-		{"no acceptance criteria", with(doable, func(b *ticket) { b.Criteria = "  \n" }), true, "", true},
 		{"awaiting triage", with(doable, func(b *ticket) { b.Labels = []string{"needs-triage"} }), true, "bd-1 is labelled needs-triage; triage it first with /triage bd-1", false},
 		{"awaiting info", with(doable, func(b *ticket) { b.Labels = []string{"needs-info"} }), true, "bd-1 is labelled needs-info; triage it first with /triage bd-1", false},
 		{"a triage label outranking the status", with(doable, func(b *ticket) { b.Status, b.Labels = "deferred", []string{"needs-triage"} }), false, "bd-1 is labelled needs-triage; triage it first with /triage bd-1", false},

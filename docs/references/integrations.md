@@ -25,7 +25,7 @@ A ticket is vetted before its worktree is created, and one that cannot be worked
 - a ticket in any status but `open` or `in_progress`, named in the refusal
 - an open ticket the tracker does not list as ready, refused as blocked by an open dependency
 
-The two labels and `/triage` assume [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels.
+These labels and `/triage` assume [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels.
 
 Workability is [the flow's convention](../explanation/work-loop.md#workability-is-the-trackers-judgement).
 

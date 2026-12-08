@@ -21,13 +21,12 @@ type bead struct {
 	Labels []string       `json:"labels"`
 }
 
-// awaitingTriage are the labels a bead carries until it is triaged, as Matt
-// Pocock's skills spell them by default.
+// awaitingTriage are the labels a bead carries until it is triaged.
 var awaitingTriage = []string{"needs-triage", "needs-info"}
 
-// awaiting is the first label the bead still waits on triage under, empty where
-// it carries none.
-func (b bead) awaiting() string {
+// triageLabel is the first label the bead still waits on triage under, empty
+// where it carries none.
+func (b bead) triageLabel() string {
 	for _, label := range b.Labels {
 		if slices.Contains(awaitingTriage, label) {
 			return label
