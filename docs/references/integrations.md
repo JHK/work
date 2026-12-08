@@ -16,6 +16,8 @@ The tracker, over `bd`. It names the bead behind a worktree, answering only for 
 
 It also reaches into the action space: creating a ticket's worktree claims that ticket.
 
+It assumes [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels: the labels it and [the default command](configuration.md#commands) read, and the `/triage`, `/wayfinder` and `/implement` they name, are theirs.
+
 #### Vetting
 
 A ticket is vetted before its worktree is created, and one that cannot be worked is refused in a line naming why. Refused, in the order read:
@@ -25,8 +27,6 @@ A ticket is vetted before its worktree is created, and one that cannot be worked
 - a map's child, labelled `wayfinder:<type>` other than `wayfinder:map`, in words naming `/wayfinder <parent>`, or that it belongs to no map
 - a ticket in any status but `open` or `in_progress`, named in the refusal
 - an open ticket the tracker does not list as ready, refused as blocked by an open dependency
-
-These labels, `/triage` and `/wayfinder` assume [Matt Pocock's skills](https://github.com/mattpocock/skills) with their default labels.
 
 Workability is [the flow's convention](../explanation/work-loop.md#workability-is-the-trackers-judgement).
 

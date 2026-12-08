@@ -46,4 +46,4 @@ A line that is itself a shell script may pipe a value through `squote`: the valu
 
 A command renders at least one argument for some worktree. An arm only a specific label reaches is not rendered at load, so an error in it surfaces first at the handoff.
 
-The default opens `claude` on the worktree's subject, and renders nothing for a worktree that has none. For a ticket it runs in auto permission mode, on a prompt its labels choose: `/wayfinder <id>` for `wayfinder:map`, else `/implement <id>` for `ready-for-agent`, else none. This assumes [Matt Pocock's skills](https://github.com/mattpocock/skills). Other skills want a command of your own. [`work config dump`](cli.md#config) prints it as written.
+The default opens `claude` on the worktree's subject, and renders nothing for a worktree that has none. For a ticket it runs in auto permission mode, on a prompt its labels choose: `/wayfinder <id>` for `wayfinder:map`, else `/implement <id>` for `ready-for-agent`, else none. These labels and prompts follow [Matt Pocock's skills](integrations.md#beads). Other skills want a command of your own. [`work config dump`](cli.md#config) prints it as written.
