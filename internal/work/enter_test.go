@@ -19,7 +19,7 @@ func TestBothOfAnActionsMomentsReadOneSetOfValues(t *testing.T) {
 	e := Env{
 		Repo:         repo,
 		Config:       config.Default(),
-		Integrations: Integrations{Actions: []Action{a}},
+		Integrations: Integrations{Actions: []Action{a}, OpeningAction: a},
 	}
 	place := worktree.Place{ID: "bd-1", Name: "bd-1", Label: "a title"}
 
@@ -61,8 +61,7 @@ func (s *supplyingResolver) Supply(t worktree.Tree) (worktree.Values, error) {
 
 type valueKeepingAction struct{ created, opened worktree.Values }
 
-// A creation opens on the action of this name.
-func (*valueKeepingAction) Name() worktree.IntegrationName { return config.ClaudeIntegration }
+func (*valueKeepingAction) Name() worktree.IntegrationName { return "keeper" }
 
 func (k *valueKeepingAction) OnCreated(t worktree.Tree) error {
 	k.created = t.Values

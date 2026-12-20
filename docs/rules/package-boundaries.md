@@ -4,7 +4,7 @@ What the core may reach, what an integration may not, and what the vocabulary ma
 
 ## R3 — The core reaches the vocabulary, git and the settings
 
-`internal/work` imports `internal/worktree`, `internal/git`, `internal/config` and the standard library, and nothing else. Git is there because worktrees are git's, the settings because the core reads which action a moment opens on. Why the packages are cut this way is [the partition behind the seams](../explanation/seam-partition.md).
+`internal/work` imports `internal/worktree`, `internal/git`, `internal/config` and the standard library, and nothing else. Git is there because worktrees are git's, the settings because the core reads where a new worktree lands and logs the settings in force. Why the packages are cut this way is [the partition behind the seams](../explanation/seam-partition.md).
 
 *Enforced by:* `TestCoreReachesNothingElse` in `internal/module/boundaries_test.go`, which reads the package's imports off `go list`.
 

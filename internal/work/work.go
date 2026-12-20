@@ -64,10 +64,14 @@ type Action interface {
 	Open(t worktree.Tree) (worktree.Handoff, error)
 }
 
-// Integrations are in the order they are asked.
 type Integrations struct {
+	// Both in the order they are asked.
 	Resolvers []Resolver
 	Actions   []Action
+
+	// OpeningAction is the one of Actions that decides where the shell goes, and
+	// what runs there, once a worktree is created. Nil only changes directory.
+	OpeningAction Action
 }
 
 // Wiring names integrations that reach for nothing until one is asked a question.

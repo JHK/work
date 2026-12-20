@@ -11,10 +11,16 @@ import (
 )
 
 func Wire(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) work.Integrations {
-	return work.Integrations{
+	wired := work.Integrations{
 		Resolvers: resolversSwitchedOn(repo, forkFrom, cfg),
-		Actions:   actionsSwitchedOn(repo, cfg),
+		Actions:   creationActionsSwitchedOn(repo, cfg),
 	}
+	if cfg.On(config.ClaudeIntegration) {
+		session := claude.New(cfg.Claude)
+		wired.Actions = append(wired.Actions, session)
+		wired.OpeningAction = session
+	}
+	return wired
 }
 
 func resolversSwitchedOn(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) []work.Resolver {
@@ -30,7 +36,7 @@ func resolversSwitchedOn(repo worktree.Repo, forkFrom worktree.Path, cfg config.
 	return chain
 }
 
-func actionsSwitchedOn(repo worktree.Repo, cfg config.Config) []work.Action {
+func creationActionsSwitchedOn(repo worktree.Repo, cfg config.Config) []work.Action {
 	var run []work.Action
 
 	if cfg.On(config.BeadsIntegration) {
@@ -38,9 +44,6 @@ func actionsSwitchedOn(repo worktree.Repo, cfg config.Config) []work.Action {
 	}
 	if cfg.On(config.MiseIntegration) {
 		run = append(run, mise.Trust{})
-	}
-	if cfg.On(config.ClaudeIntegration) {
-		run = append(run, claude.New(cfg.Claude))
 	}
 	return run
 }

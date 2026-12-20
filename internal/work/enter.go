@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/JHK/work-cli/internal/config"
 	"github.com/JHK/work-cli/internal/git"
 	"github.com/JHK/work-cli/internal/worktree"
 )
@@ -111,19 +110,8 @@ func (e Env) moveChangesTo(to worktree.Path) error {
 }
 
 func (e Env) openingAction(c Candidate) Action {
-	if !c.HasWorktree {
-		if a, wired := e.actionNamed(config.ClaudeIntegration); wired {
-			return a
-		}
+	if c.HasWorktree || e.Integrations.OpeningAction == nil {
+		return handback{}
 	}
-	return handback{}
-}
-
-func (e Env) actionNamed(name worktree.IntegrationName) (Action, bool) {
-	for _, a := range e.Integrations.Actions {
-		if a.Name() == name {
-			return a, true
-		}
-	}
-	return nil, false
+	return e.Integrations.OpeningAction
 }
