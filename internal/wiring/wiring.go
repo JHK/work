@@ -12,8 +12,8 @@ import (
 
 func Wire(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) work.Integrations {
 	wired := work.Integrations{
-		Resolvers: resolversSwitchedOn(repo, forkFrom, cfg),
-		Actions:   creationActionsSwitchedOn(repo, cfg),
+		Resolvers:       resolversSwitchedOn(repo, forkFrom, cfg),
+		CreationActions: creationActionsSwitchedOn(repo, cfg),
 	}
 	if cfg.On(config.ClaudeIntegration) {
 		wired.OpeningAction = claude.New(cfg.Claude)
@@ -34,8 +34,8 @@ func resolversSwitchedOn(repo worktree.Repo, forkFrom worktree.Path, cfg config.
 	return chain
 }
 
-func creationActionsSwitchedOn(repo worktree.Repo, cfg config.Config) []work.Action {
-	var run []work.Action
+func creationActionsSwitchedOn(repo worktree.Repo, cfg config.Config) []work.CreationAction {
+	var run []work.CreationAction
 
 	if cfg.On(config.BeadsIntegration) {
 		run = append(run, beads.NewClaim(repo))

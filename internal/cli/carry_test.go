@@ -111,7 +111,7 @@ func TestOnlyCarryTakesTheCheckoutsWork(t *testing.T) {
 }
 
 func TestACarryThatCannotFinishNamesWhereTheChangesAre(t *testing.T) {
-	// Only an action runs between git making the worktree and the restore.
+	// Only a creation action runs between git making the worktree and the restore.
 	collidesWithTheRestore := testenv.Stub{Name: "mise", Shell: `printf 'something else entirely' > untracked`}
 	s := repository(t, collidesWithTheRestore)
 	s.writeSettings(integrationsOn("mise"))

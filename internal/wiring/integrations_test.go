@@ -80,7 +80,7 @@ func loadedSettings(t *testing.T) config.Config {
 }
 
 func integrationNames(integrations work.Integrations) []worktree.IntegrationName {
-	wired := slices.Concat(names(integrations.Resolvers), names(integrations.Actions))
+	wired := slices.Concat(names(integrations.Resolvers), names(integrations.CreationActions))
 	if integrations.OpeningAction != nil {
 		wired = append(wired, integrations.OpeningAction.Name())
 	}

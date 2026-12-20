@@ -10,23 +10,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// No action that ships reads the values when a worktree is created, so no command
-// reaches this.
-func TestBothOfAnActionsMomentsReadOneSetOfValues(t *testing.T) {
+// No creation action that ships reads the values, so no command reaches this.
+func TestCreationAndOpeningReadOneSetOfValues(t *testing.T) {
 	repo := worktree.Repo(testenv.InitRepo(t))
 	by := &supplyingResolver{repo: repo}
 	a := &valueKeepingAction{}
 	e := Env{
 		Repo:         repo,
 		Config:       config.Default(),
-		Integrations: Integrations{Actions: []Action{a}, OpeningAction: a},
+		Integrations: Integrations{CreationActions: []CreationAction{a}, OpeningAction: a},
 	}
 	place := worktree.Place{ID: "bd-1", Name: "bd-1", Label: "a title"}
 
 	_, err := e.Enter(answeredBy(by, Candidate{Place: place}), Options{})
 
 	require.NoError(t, err, "the worktree was refused")
-	testenv.Equal(t, a.opened, a.created, "the two moments read values of their own")
+	testenv.Equal(t, a.opened, a.created, "creation and opening read values of their own")
 	require.Equal(t, 1, by.asks, "the values were assembled more than once")
 }
 

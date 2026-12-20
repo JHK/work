@@ -26,14 +26,14 @@ func (e Env) Enter(c Candidate, o Options) (worktree.Handoff, error) {
 	t.Values = e.templateValues(t)
 
 	if t.Created {
-		for _, a := range e.Integrations.Actions {
+		for _, a := range e.Integrations.CreationActions {
 			if err := a.OnCreated(t); err != nil {
 				return worktree.Handoff{}, err
 			}
 		}
 	}
 
-	// After the actions, so one that refuses leaves the changes in the checkout.
+	// After the creation actions, so one that refuses leaves the changes in the checkout.
 	if stillToCarry {
 		if err := e.moveChangesTo(t.Path); err != nil {
 			return worktree.Handoff{}, err

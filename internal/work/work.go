@@ -52,11 +52,11 @@ type Resolver interface {
 	Create(p worktree.Place, path worktree.Path) error
 }
 
-type Action interface {
+type CreationAction interface {
 	worktree.Integration
 
-	// OnCreated tells the action a worktree came into being. Every action is
-	// told, in order, and none is told for a worktree that was already there.
+	// OnCreated tells the action a worktree came into being. Every creation action
+	// is told, in order, and none is told for a worktree that was already there.
 	OnCreated(t worktree.Tree) error
 }
 
@@ -64,14 +64,14 @@ type OpeningAction interface {
 	worktree.Integration
 
 	// Open renders the handoff from the values the worktree carries. Exactly one
-	// action is asked, on every run.
+	// opening action is asked, on every run.
 	Open(t worktree.Tree) (worktree.Handoff, error)
 }
 
 type Integrations struct {
 	// Both in the order they are asked.
-	Resolvers []Resolver
-	Actions   []Action
+	Resolvers       []Resolver
+	CreationActions []CreationAction
 
 	// OpeningAction decides where the shell goes, and what runs there, once a
 	// worktree is created. Nil only changes directory.
