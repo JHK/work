@@ -260,18 +260,44 @@ func TestAPullRequestsWorktreeChecksOutTheHeadItFetches(t *testing.T) {
 	require.Equal(t, reviewHead, testenv.Git(t, r.Answered, "log", "-1", "--format=%s"), "the worktree checks out something other than the pull request's head")
 }
 
-// A branch an earlier review left behind is behind the pull request's head, so
-// the fetch is made regardless and that branch taken only where none can be.
-func TestAPullRequestFallsBackToTheBranchAnEarlierReviewLeft(t *testing.T) {
-	s := repository(t)
-	s.settings(integrationsOn("github"))
-	// No origin to fetch from, so this is the fallback and nothing else.
-	testenv.Git(t, s.Repo, "branch", "pr-7")
+func TestAPullRequestsWorktreePullsWhatItsAuthorPushes(t *testing.T) {
+	s := reviewing(t, nil)
+	r := s.run("add", "7")
+	r.came(t, result{Answered: s.at("pr-7")})
+	testenv.Git(t, s.Origin, "commit", "--allow-empty", "-m", "pushed since")
+	testenv.Git(t, s.Origin, "update-ref", "refs/pull/7/head", "HEAD")
+
+	testenv.Git(t, r.Answered, "pull")
+
+	require.Equal(t, testenv.Git(t, s.Origin, "rev-parse", "refs/pull/7/head"), testenv.Git(t, r.Answered, "rev-parse", "HEAD"),
+		"the pull landed on something other than the pull request's new head")
+}
+
+func TestADivergedBranchAnEarlierReviewLeftKeepsItsCommitsAndTracksThePullRequest(t *testing.T) {
+	s := reviewing(t, nil)
+	testenv.Git(t, s.Repo, "checkout", "-b", "pr-7")
+	testenv.Git(t, s.Repo, "commit", "--allow-empty", "-m", "diverged from the pull request's head")
+	testenv.Git(t, s.Repo, "checkout", "main")
+	diverged := testenv.Git(t, s.Repo, "rev-parse", "pr-7")
 
 	r := s.run("add", "7")
 
 	r.came(t, result{Answered: s.at("pr-7")})
 	require.Equal(t, "pr-7", testenv.Git(t, r.Answered, "rev-parse", "--abbrev-ref", "HEAD"), "the worktree checks out a branch of its own")
+	require.Equal(t, diverged, testenv.Git(t, r.Answered, "rev-parse", "HEAD"), "the branch lost the commits it held")
+	require.Equal(t, "branch.pr-7.remote origin\nbranch.pr-7.merge refs/pull/7/head",
+		testenv.Git(t, s.Repo, "config", "--get-regexp", `^branch\.pr-7\.`), "the branch does not follow the pull request's head")
+}
+
+func TestNoWorktreeIsMadeWhereThePullRequestCannotBeTracked(t *testing.T) {
+	s := reviewing(t, nil)
+	lockHeldByAnotherGit := filepath.Join(s.Repo, ".git", "config.lock")
+	testenv.Write(t, lockHeldByAnotherGit, "")
+
+	r := s.run("add", "7")
+
+	r.refused(t, "git config branch.pr-7.remote origin")
+	require.NoDirExists(t, s.at("pr-7"), "the worktree was made despite the refusal")
 }
 
 // With neither a fetch nor a branch already there, there is nothing to check

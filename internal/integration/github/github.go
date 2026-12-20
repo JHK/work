@@ -102,17 +102,25 @@ func (r Resolver) Offer() ([]worktree.Place, error) {
 // Prepare has nothing to ask: the branch is named from the number alone.
 func (r Resolver) Prepare(p worktree.Place) (worktree.Place, error) { return p, nil }
 
-// Create fetches the pull request's head and checks it out.
 func (r Resolver) Create(p worktree.Place, path worktree.Path) error {
-	// A branch left behind by an earlier review is behind the PR head, so fetch
-	// regardless and fall back to it only when the fetch cannot advance it.
-	if err := git.Fetch(r.repo, fmt.Sprintf("pull/%s/head:%s", p.ID, p.Branch)); err != nil {
-		if !git.HasBranch(r.repo, p.Branch) {
-			return err
-		}
+	if err := r.fetchOrReuseBranch(p); err != nil {
+		return err
+	}
+	if err := git.TrackOriginRef(r.repo, p.Branch, "refs/"+headOf(p)); err != nil {
+		return err
 	}
 	return git.AddWorktree(r.repo, path, p.Branch)
 }
+
+func (r Resolver) fetchOrReuseBranch(p worktree.Place) error {
+	err := git.Fetch(r.repo, headOf(p)+":"+string(p.Branch))
+	if err != nil && git.HasBranch(r.repo, p.Branch) {
+		return nil
+	}
+	return err
+}
+
+func headOf(p worktree.Place) string { return fmt.Sprintf("pull/%s/head", p.ID) }
 
 // Supply spells out the pull request a worktree was made for.
 func (r Resolver) Supply(t worktree.Tree) (worktree.Values, error) {

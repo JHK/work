@@ -24,9 +24,11 @@ Open the subfolder's `AGENTS.md` first, then skim the folder's filenames and tit
 
 ## Comments
 
-Inside a function body, comment only where the intent is not evident from the code, in as few words as that takes, never past two lines.
+Names carry the meaning. Before writing a comment, rename the symbol, or extract a function or a variable named for what the comment would say. Write the comment only for what no name can carry, such as a tool's quirk or an outside constraint. Hold new code to this even where the code around it comments more.
 
-A doc comment says what the symbol is or does for whoever calls it, and stops there. Only one on an exported symbol may run longer, and only where a caller needs that behaviour.
+Inside a function body, a comment takes as few words as it can, never past two lines.
+
+A doc comment is optional, on an exported symbol too. It tells the caller what the name and the signature do not, and stops there. Only one on an exported symbol may run longer, and only where a caller needs that behaviour.
 
 No comment justifies a design choice, restates the code beneath it, or explains a package's architecture. That reasoning goes in [docs/explanation/](docs/explanation/AGENTS.md), its invariants in [docs/rules/](docs/rules/AGENTS.md), and is dropped rather than moved where those already carry it.
 

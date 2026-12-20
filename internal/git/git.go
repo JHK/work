@@ -150,6 +150,15 @@ func Fetch(repo worktree.Repo, refspec string) error {
 	return err
 }
 
+func TrackOriginRef(repo worktree.Repo, branch worktree.Branch, ref string) error {
+	section := "branch." + string(branch)
+	if _, err := inRepo(repo, "config", section+".remote", origin); err != nil {
+		return err
+	}
+	_, err := inRepo(repo, "config", section+".merge", ref)
+	return err
+}
+
 // AddWorktree checks an existing branch out into a new worktree.
 func AddWorktree(repo worktree.Repo, path worktree.Path, branch worktree.Branch) error {
 	return add(worktree.Path(repo), path, string(branch))

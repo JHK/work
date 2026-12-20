@@ -36,7 +36,7 @@ Creating a ticket's worktree claims it, whatever that worktree opens on.
 
 ### github
 
-The forge, over `gh`, pinned to origin's URL. It reads origin's open pull requests, drafts included, and their titles, for [the picker](cli.md#the-picker) and [the completion](cli.md#completion). A review's worktree checks out `pr-<n>`, on the head git fetches from `pull/<n>/head`, so only the listing is `gh`'s. It fills [`.Subject`](#values) with `PR #<n>: <title>`, the number alone where no listing named a title.
+The forge, over `gh`, pinned to origin's URL. It reads origin's open pull requests, drafts included, and their titles, for [the picker](cli.md#the-picker) and [the completion](cli.md#completion). A review's worktree checks out `pr-<n>`, which tracks the head git fetches from `pull/<n>/head`, so only the listing is `gh`'s. It fills [`.Subject`](#values) with `PR #<n>: <title>`, the number alone where no listing named a title.
 
 ## Actions
 
