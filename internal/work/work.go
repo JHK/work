@@ -342,9 +342,6 @@ func (e Env) Removable() ([]Candidate, error) {
 }
 
 func (e Env) worktreesWithWorkingTree() ([]git.Worktree, error) {
-	if e.Repo == "" {
-		return nil, nil
-	}
 	list, err := git.Worktrees(e.Repo)
 	if err != nil {
 		return nil, err
