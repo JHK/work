@@ -50,8 +50,6 @@ type handback struct{}
 
 func (handback) Name() worktree.IntegrationName { return worktree.GitSource }
 
-func (handback) OnCreated(worktree.Tree) error { return nil }
-
 func (handback) Open(t worktree.Tree) (worktree.Handoff, error) {
 	// git still lists a worktree whose directory is gone.
 	if _, err := os.Stat(string(t.Path)); err != nil {

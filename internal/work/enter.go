@@ -109,7 +109,7 @@ func (e Env) moveChangesTo(to worktree.Path) error {
 	return nil
 }
 
-func (e Env) openingAction(c Candidate) Action {
+func (e Env) openingAction(c Candidate) OpeningAction {
 	if c.HasWorktree || e.Integrations.OpeningAction == nil {
 		return handback{}
 	}

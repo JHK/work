@@ -58,6 +58,10 @@ type Action interface {
 	// OnCreated tells the action a worktree came into being. Every action is
 	// told, in order, and none is told for a worktree that was already there.
 	OnCreated(t worktree.Tree) error
+}
+
+type OpeningAction interface {
+	worktree.Integration
 
 	// Open renders the handoff from the values the worktree carries. Exactly one
 	// action is asked, on every run.
@@ -69,9 +73,9 @@ type Integrations struct {
 	Resolvers []Resolver
 	Actions   []Action
 
-	// OpeningAction is the one of Actions that decides where the shell goes, and
-	// what runs there, once a worktree is created. Nil only changes directory.
-	OpeningAction Action
+	// OpeningAction decides where the shell goes, and what runs there, once a
+	// worktree is created. Nil only changes directory.
+	OpeningAction OpeningAction
 }
 
 // Wiring names integrations that reach for nothing until one is asked a question.

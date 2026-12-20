@@ -22,5 +22,3 @@ func (c Claim) OnCreated(t worktree.Tree) error {
 	_, err := run.Output(string(c.repo), binary, "update", string(t.ID), "--claim")
 	return err
 }
-
-func (Claim) Open(worktree.Tree) (worktree.Handoff, error) { return worktree.Handoff{}, nil }

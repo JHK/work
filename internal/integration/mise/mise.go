@@ -19,5 +19,3 @@ func (Trust) OnCreated(t worktree.Tree) error {
 	}
 	return nil
 }
-
-func (Trust) Open(worktree.Tree) (worktree.Handoff, error) { return worktree.Handoff{}, nil }

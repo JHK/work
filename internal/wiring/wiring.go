@@ -16,9 +16,7 @@ func Wire(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) work.In
 		Actions:   creationActionsSwitchedOn(repo, cfg),
 	}
 	if cfg.On(config.ClaudeIntegration) {
-		session := claude.New(cfg.Claude)
-		wired.Actions = append(wired.Actions, session)
-		wired.OpeningAction = session
+		wired.OpeningAction = claude.New(cfg.Claude)
 	}
 	return wired
 }
