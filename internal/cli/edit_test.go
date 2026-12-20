@@ -48,7 +48,8 @@ func TestConfigEditReadsTheEditorOutOfTheEnvironment(t *testing.T) {
 
 			r := s.hands("config", "edit")
 
-			r.came(t, result{Asked: []string{tt.asked + " " + path}})
+			// The path holds the case's name, its $ included.
+			r.came(t, result{Asked: []string{tt.asked + " '" + path + "'"}})
 		})
 	}
 }

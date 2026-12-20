@@ -65,8 +65,8 @@ func TestATicketsLabelsChooseThePromptItsSessionOpensOn(t *testing.T) {
 		labels []string
 		prompt string
 	}{
-		{"a map", []string{"wayfinder:map"}, " /wayfinder bd-1"},
-		{"a map ready for an agent", []string{"ready-for-agent", "wayfinder:map"}, " /wayfinder bd-1"},
+		{"a map", []string{"wayfinder:map"}, " '/wayfinder bd-1'"},
+		{"a map ready for an agent", []string{"ready-for-agent", "wayfinder:map"}, " '/wayfinder bd-1'"},
 		{"ready for a human", []string{"ready-for-human"}, ""},
 		{"no label", nil, ""},
 	}
@@ -78,7 +78,7 @@ func TestATicketsLabelsChooseThePromptItsSessionOpensOn(t *testing.T) {
 			r := s.hands("add", "bd-1")
 
 			r.came(t, result{Asked: append(askedToWorkFromScratch("bd-1", s.worktreePath("bd-1"), "bd-1-do-a-thing"),
-				"claude --permission-mode=auto --name=bd-1: Do a thing"+tt.prompt)})
+				"claude --permission-mode=auto '--name=bd-1: Do a thing'"+tt.prompt)})
 		})
 	}
 }

@@ -288,7 +288,7 @@ func TestAClaudeSessionIsOpenedOnThePullRequestItWasMadeFor(t *testing.T) {
 
 	r := s.hands("add")
 
-	r.came(t, result{Asked: []string{askedForPullRequests(s.Origin), pickerPutUp, "claude --name=PR #7: Review this"}})
+	r.came(t, result{Asked: []string{askedForPullRequests(s.Origin), pickerPutUp, "claude '--name=PR #7: Review this'"}})
 }
 
 func TestAPullRequestWithNoTitleIsNamedByItsNumber(t *testing.T) {
@@ -296,7 +296,7 @@ func TestAPullRequestWithNoTitleIsNamedByItsNumber(t *testing.T) {
 
 	r := s.hands("add", "7")
 
-	r.came(t, result{Asked: []string{"claude --name=PR #7"}})
+	r.came(t, result{Asked: []string{"claude '--name=PR #7'"}})
 }
 
 func TestANameNoIntegrationAnswersForIsTakenAtItsWord(t *testing.T) {

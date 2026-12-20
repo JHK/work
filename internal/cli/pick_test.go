@@ -59,7 +59,7 @@ func TestAnEmptyListingIsRefusedRatherThanPutUp(t *testing.T) {
 }
 
 func promptPutUp(preset string) string {
-	return "fzf --height 40% --reverse --prompt " + prompt + " --print-query --query " + preset
+	return fzfPutUp + " --print-query --query " + preset
 }
 
 func TestMoveAsksForTheDestination(t *testing.T) {

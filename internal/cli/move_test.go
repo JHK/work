@@ -86,14 +86,28 @@ func TestMoveRefusesTheDestination(t *testing.T) {
 }
 
 func TestMoveRefusesANameGitWillNotTakeBeforeAnythingMoves(t *testing.T) {
-	s := repository(t)
-	from := s.addWorktree("scratch")
+	tests := []struct {
+		name, dest, quoted string
+	}{
+		{"plain", "AZaz09_@%+=:,.-", "AZaz09_@%+=:,.-"},
+		{"a space", "a b", "'a b'"},
+		{"a tab", "a\tb", "'a\tb'"},
+		{"a glob", "a*", "'a*'"},
+		{"a dollar sign", "$HOME.lock", "'$HOME.lock'"},
+		{"a single quote", "it's.lock", `'it'\''s.lock'`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := repository(t)
+			from := s.addWorktree("scratch")
 
-	r := s.run("move", "scratch", "--", "a b")
+			r := s.run("move", "scratch", "--", tt.dest)
 
-	r.refused(t, "git branch --move scratch a b", "is not a valid branch name")
-	require.DirExists(t, from, "the worktree moved despite the refusal")
-	require.True(t, s.hasBranch("scratch"), "the branch was renamed despite the refusal")
+			r.refused(t, "git branch --move scratch "+tt.quoted+": ", "is not a valid branch name")
+			require.DirExists(t, from, "the worktree moved despite the refusal")
+			require.True(t, s.hasBranch("scratch"), "the branch was renamed despite the refusal")
+		})
+	}
 }
 
 func TestMoveRefusesTheMainWorktree(t *testing.T) {

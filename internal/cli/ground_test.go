@@ -312,10 +312,12 @@ func commandBlock(lines ...string) string {
 }
 
 func defaultSessionOnTicket(id, title string) string {
-	return "claude --permission-mode=auto --name=" + id + ": " + title + " /implement " + id
+	return "claude --permission-mode=auto '--name=" + id + ": " + title + "' '/implement " + id + "'"
 }
 
-const pickerPutUp = "fzf --height 40% --reverse --prompt " + prompt + " --ansi --delimiter \t --with-nth 2.."
+const fzfPutUp = "fzf --height 40% --reverse --prompt 'work> '"
+
+const pickerPutUp = fzfPutUp + " --ansi --delimiter '\t' --with-nth 2.."
 
 const (
 	askedForEveryTicket  = "bd list --all --limit 0 --json"

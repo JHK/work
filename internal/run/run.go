@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -64,9 +65,22 @@ func OutputJSON[T any](dir, bin string, args ...string) (T, error) {
 	return v, nil
 }
 
+// CommandLine is what a POSIX shell reads back as bin and args.
 func CommandLine(bin string, args ...string) string {
-	if len(args) == 0 {
-		return bin
+	words := make([]string, 0, 1+len(args))
+	for _, word := range append([]string{bin}, args...) {
+		if !readsBackBare.MatchString(word) {
+			word = Quote(word)
+		}
+		words = append(words, word)
 	}
-	return bin + " " + strings.Join(args, " ")
+	return strings.Join(words, " ")
+}
+
+var readsBackBare = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// Quote puts s in single quotes whether or not it needs them.
+func Quote(s string) string {
+	// Nothing escapes inside a POSIX shell's single quotes.
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

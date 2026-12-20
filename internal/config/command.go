@@ -7,6 +7,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/JHK/work-cli/internal/run"
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
@@ -97,15 +98,9 @@ func (c *Command) UnmarshalTOML(v any) error {
 }
 
 // Named as sprig names them.
-var commandFuncs = template.FuncMap{"squote": posixQuote, "has": has}
+var commandFuncs = template.FuncMap{"squote": run.Quote, "has": has}
 
 func has(needle string, list []string) bool { return slices.Contains(list, needle) }
-
-// Nothing escapes inside a POSIX shell's single quotes, so a quote closes them,
-// escapes itself and reopens them.
-func posixQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
 
 func parseCommand(text string) (Command, error) {
 	t, err := parseTmpl("command", text, commandFuncs)
