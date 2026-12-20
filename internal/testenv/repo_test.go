@@ -27,8 +27,6 @@ func TestInitRepoHandsBackWhatGitWouldHaveBuilt(t *testing.T) {
 	}
 }
 
-// A copy carries nothing of where it was built: it takes a worktree of its own,
-// and the next caller gets none of it.
 func TestEachRepositoryIsTheCallersOwn(t *testing.T) {
 	first, second := testenv.InitRepo(t), testenv.InitRepo(t)
 	testenv.Git(t, first, "worktree", "add", "-b", "one", filepath.Join(t.TempDir(), "one"))

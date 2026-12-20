@@ -10,9 +10,7 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// move carries no flag. A tab press offers what its picker offers at the name
-// and nothing at the destination, which nothing holds yet.
-func moveCommand(verb offering[moves]) *cobra.Command {
+func moveCommand(verb verbWithListing[moveVerb]) *cobra.Command {
 	return &cobra.Command{
 		Use:   "move [<name>] [<destination>]",
 		Short: "Move a worktree and rename its branch to the destination",
@@ -31,40 +29,36 @@ worktree.`,
 		Args:              cobra.MaximumNArgs(2),
 		ValidArgsFunction: suggest(verb.list),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			m, err := verb.run(arg(args, 0), arg(args, 1))
+			m, err := verb.run(argOrEmpty(args, 0), argOrEmpty(args, 1))
 			if err != nil {
 				return err
 			}
-			return moved(cmd.OutOrStdout(), m)
+			return printMove(cmd.OutOrStdout(), m)
 		},
 	}
 }
 
-// move hands over to nothing: the invocation does its work and exits.
 func move(env work.Env, l listing, target, dest string) (work.Move, error) {
-	c, err := targeted(env, l, target, env.Resolve)
+	c, err := resolveOrPick(env, l, target, env.Resolve)
 	if err != nil {
 		return work.Move{}, err
 	}
-	if err := env.Movable(c); err != nil {
+	if err := env.CheckMovable(c); err != nil {
 		return work.Move{}, err
 	}
 	if dest == "" {
-		// The directory rather than the name, which for a plain worktree is its branch
-		// and may carry a separator the destination would read as a path.
-		if dest, err = ask(string(c.Dir())); err != nil {
+		// Not c.Name, a branch whose separator the destination would read as a path.
+		if dest, err = askWithAnswerTypedIn(string(c.DirName())); err != nil {
 			return work.Move{}, err
 		}
 	}
 	return env.Move(c, worktree.Path(dest))
 }
 
-// moved prints what moved: the worktree, and the branch where the destination
-// renamed one.
-func moved(out io.Writer, m work.Move) error {
+func printMove(out io.Writer, m work.Move) error {
 	said := fmt.Sprintf("moved worktree %s to %s\n", m.From, m.To)
-	if m.Renamed() {
-		said += fmt.Sprintf("renamed branch %s to %s\n", m.Was, m.Now)
+	if m.BranchRenamed() {
+		said += fmt.Sprintf("renamed branch %s to %s\n", m.OldBranch, m.NewBranch)
 	}
 	_, err := io.WriteString(out, said)
 	return err

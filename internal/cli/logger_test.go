@@ -10,8 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A line is the level at a glance and the sentence work said, with the time
-// dropped and nothing wrapped around either.
+// The harness puts a JSON log in place of this one, so no command reaches it.
 func TestALineIsTheLevelTagAndTheMessage(t *testing.T) {
 	var said strings.Builder
 
@@ -28,10 +27,9 @@ func TestALineIsTheLevelTagAndTheMessage(t *testing.T) {
 	require.Equal(t, want, said.String(), "the lines a reader is given")
 }
 
-// Colour reaches a terminal only, so what a reader redirected carries the
-// sentence and no escape sequence with it.
+// No command reaches this log either.
 func TestColourReachesATerminalOnly(t *testing.T) {
-	to, read := redirected(t)
+	to, read := redirectToFile(t)
 
 	Logger(to, slog.LevelError).Error("scratch carries changes")
 
@@ -40,9 +38,7 @@ func TestColourReachesATerminalOnly(t *testing.T) {
 	require.NotContains(t, said, "\x1b", "colour reached what is not a terminal")
 }
 
-// redirected is a file a reader sent work's diagnostics to, and what that file
-// was left holding.
-func redirected(t *testing.T) (*os.File, func() string) {
+func redirectToFile(t *testing.T) (to *os.File, read func() string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "said")
 	to, err := os.Create(path)

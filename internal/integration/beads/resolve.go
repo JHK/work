@@ -11,39 +11,27 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Resolver answers for the repository's beads. It holds the listings it made, so
-// one run asks bd for each of them at most once and the vetting reads the very
-// snapshot that called a bead ready.
 type Resolver struct {
-	from     worktree.Path // the checkout work was invoked in, whose HEAD a new branch forks from
-	settings config.Beads
-
-	// allBeads is every bead bd knows, closed ones included; readyBeads is every
-	// bead bd calls unblocked. Each is listed at most once per run.
+	forkFrom             worktree.Path
+	settings             config.Beads
 	allBeads, readyBeads func() ([]bead, error)
 
-	held sync.Map // worktree.ID -> bead, the records already in hand
+	offeredBeads sync.Map // worktree.ID -> bead
 }
 
-// NewResolver answers for the repository at repo, naming branches by the
-// tracker's own pattern.
-func NewResolver(repo worktree.Repo, from worktree.Path, settings config.Beads) *Resolver {
+func NewResolver(repo worktree.Repo, forkFrom worktree.Path, settings config.Beads) *Resolver {
 	return &Resolver{
-		from:       from,
+		forkFrom:   forkFrom,
 		settings:   settings,
-		allBeads:   sync.OnceValues(func() ([]bead, error) { return all(repo) }),
-		readyBeads: sync.OnceValues(func() ([]bead, error) { return ready(repo) }),
+		allBeads:   sync.OnceValues(func() ([]bead, error) { return listAll(repo) }),
+		readyBeads: sync.OnceValues(func() ([]bead, error) { return listReadyToWork(repo) }),
 	}
 }
 
 func (r *Resolver) Name() worktree.IntegrationName { return config.BeadsIntegration }
 
-// Icon marks a row that stands for a ticket.
 func (r *Resolver) Icon() string { return "◆" }
 
-// Identify names the bead behind an identifier bd lists, or behind a worktree
-// whose branch the longest id bd knows owns. A bd that will not list leaves a
-// worktree to git.
 func (r *Resolver) Identify(id worktree.ID, o worktree.Open) (worktree.Place, error) {
 	if o.None() {
 		return r.byID(id)
@@ -51,7 +39,6 @@ func (r *Resolver) Identify(id worktree.ID, o worktree.Open) (worktree.Place, er
 	return r.byBranch(id, o)
 }
 
-// byID is the bead bd lists under an identifier.
 func (r *Resolver) byID(id worktree.ID) (worktree.Place, error) {
 	list, err := r.allBeads()
 	if err != nil {
@@ -61,42 +48,38 @@ func (r *Resolver) byID(id worktree.ID) (worktree.Place, error) {
 	if !ok {
 		return worktree.Place{}, fmt.Errorf("%w: bd names no bead %q", worktree.ErrUnknown, id)
 	}
-	return place(b), nil
+	return placeOf(b), nil
 }
 
-// place is the bead as a place to work, which its own identifier names.
-func place(b bead) worktree.Place {
+func placeOf(b bead) worktree.Place {
 	return worktree.Place{ID: b.ID, Name: worktree.Name(b.ID), Label: b.Title}
 }
 
-// byBranch is the bead a worktree's branch belongs to, an identifier in hand
-// being one to confirm rather than to look up.
 func (r *Resolver) byBranch(id worktree.ID, o worktree.Open) (worktree.Place, error) {
-	// Ahead of the listing: confirming an identifier against a branch must not need bd.
+	// Ahead of the listing: confirming an identifier must not need bd.
 	if id != "" && !r.settings.Owns(string(id), string(o.Branch)) {
 		return worktree.Place{}, notMine(o)
 	}
 
-	found := r.owner(o.Branch)
+	owner := r.longestIDOwning(o.Branch)
 	if id != "" {
-		// A longer id bd knows owns this branch, so the branch is that ticket's.
-		if len(found) > len(id) {
+		ownedByALongerID := len(owner) > len(id)
+		if ownedByALongerID {
 			return worktree.Place{}, notMine(o)
 		}
-		found = id
+		owner = id
 	}
-	if found == "" {
+	if owner == "" {
 		return worktree.Place{}, notMine(o)
 	}
-	b, _ := r.listed(found)
-	return worktree.Place{ID: found, Name: worktree.Name(found), Branch: o.Branch, Label: b.Title}, nil
+	b, _ := r.listed(owner)
+	return worktree.Place{ID: owner, Name: worktree.Name(owner), Branch: o.Branch, Label: b.Title}, nil
 }
 
 func notMine(o worktree.Open) error {
 	return fmt.Errorf("%w: no bead is named by branch %q", worktree.ErrUnknown, o.Branch)
 }
 
-// Offer is what bd calls workable, which is what is worth starting.
 func (r *Resolver) Offer() ([]worktree.Place, error) {
 	list, err := r.readyBeads()
 	if err != nil {
@@ -104,17 +87,12 @@ func (r *Resolver) Offer() ([]worktree.Place, error) {
 	}
 	out := make([]worktree.Place, 0, len(list))
 	for _, b := range list {
-		// Kept whole, so entering one of these vets it against the snapshot that called
-		// it ready rather than asking bd again.
-		r.held.Store(b.ID, b)
-		out = append(out, place(b))
+		r.offeredBeads.Store(b.ID, b)
+		out = append(out, placeOf(b))
 	}
 	return out, nil
 }
 
-// Prepare names the branch the ticket's worktree will check out, a slug of the
-// title following the id, or says why the ticket may not be worked at all. It
-// asks bd and nothing more.
 func (r *Resolver) Prepare(p worktree.Place) (worktree.Place, error) {
 	b, err := r.bead(p.ID)
 	if err != nil {
@@ -128,15 +106,12 @@ func (r *Resolver) Prepare(p worktree.Place) (worktree.Place, error) {
 	return p, nil
 }
 
-// Create has bd add the worktree, wired to the repository's shared database and
-// forked from what the checkout work was invoked in has at HEAD.
+// Create goes through bd, which wires the worktree to the repository's shared database.
 func (r *Resolver) Create(p worktree.Place, path worktree.Path) error {
-	_, err := run.Output(string(r.from), binary, "worktree", "create", string(path), "--branch", string(p.Branch))
+	_, err := run.Output(string(r.forkFrom), binary, "worktree", "create", string(path), "--branch", string(p.Branch))
 	return err
 }
 
-// Supply spells out the ticket a worktree was made for, and the labels it
-// carries.
 func (r *Resolver) Supply(t worktree.Tree) (worktree.Values, error) {
 	subject := string(t.ID)
 	if t.Label != "" {
@@ -149,9 +124,8 @@ func (r *Resolver) Supply(t worktree.Tree) (worktree.Values, error) {
 	return vals, nil
 }
 
-// vet reports why the bead cannot be worked. Only the last rule asks bd anything.
 func (r *Resolver) vet(b bead) error {
-	label, child := b.triageLabel(), b.mapChildLabel()
+	label, child := b.labelAwaitingTriage(), b.mapChildLabel()
 	switch {
 	case b.Status == "closed":
 		return fmt.Errorf("%s is already closed", b.ID)
@@ -164,7 +138,7 @@ func (r *Resolver) vet(b bead) error {
 	case b.Status != "open" && b.Status != "in_progress":
 		return fmt.Errorf("%s is %s, not workable", b.ID, b.Status)
 	case b.Status == "open":
-		ok, err := r.workable(b.ID)
+		ok, err := r.isReady(b.ID)
 		if err != nil {
 			return err
 		}
@@ -175,8 +149,7 @@ func (r *Resolver) vet(b bead) error {
 	return nil
 }
 
-// workable asks whether bd lists the bead as unblocked.
-func (r *Resolver) workable(id worktree.ID) (bool, error) {
+func (r *Resolver) isReady(id worktree.ID) (bool, error) {
 	list, err := r.readyBeads()
 	if err != nil {
 		return false, err
@@ -185,9 +158,8 @@ func (r *Resolver) workable(id worktree.ID) (bool, error) {
 	return ok, nil
 }
 
-// bead is the record for an id: one already in hand, else the full listing's own.
 func (r *Resolver) bead(id worktree.ID) (bead, error) {
-	if b, ok := r.held.Load(id); ok {
+	if b, ok := r.offeredBeads.Load(id); ok {
 		return b.(bead), nil
 	}
 	if b, ok := r.listed(id); ok {
@@ -196,8 +168,6 @@ func (r *Resolver) bead(id worktree.ID) (bead, error) {
 	return bead{}, fmt.Errorf("bd names no bead %q", id)
 }
 
-// listed is the bead the full listing named, if it named one. A bd that will not
-// list names none.
 func (r *Resolver) listed(id worktree.ID) (bead, bool) {
 	list, err := r.allBeads()
 	if err != nil {
@@ -206,11 +176,9 @@ func (r *Resolver) listed(id worktree.ID) (bead, bool) {
 	return find(list, id)
 }
 
-// owner names the bead a branch belongs to: the longest known id owning it, so
-// that a branch of one-two's does not fall to one.
-func (r *Resolver) owner(branch worktree.Branch) worktree.ID {
-	// Ahead of the listing: a detached worktree has no branch for any id to own.
-	if branch == "" {
+func (r *Resolver) longestIDOwning(branch worktree.Branch) worktree.ID {
+	detached := branch == ""
+	if detached {
 		return ""
 	}
 	list, err := r.allBeads()

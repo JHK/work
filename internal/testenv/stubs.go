@@ -63,20 +63,18 @@ func Stubs(t *testing.T, stubs ...Stub) func() []string {
 	dir := t.TempDir()
 	for _, s := range stubs {
 		at := filepath.Join(dir, s.Name)
-		// Where two stubs name one tool the last stands, on the stand-in already there.
+		// A stub naming the same tool has linked it already.
 		if err := os.Symlink(binary, at); err != nil && !os.IsExist(err) {
 			t.Fatalf("stand in for %s: %v", s.Name, err)
 		}
-		Write(t, at+repliesSuffix, promised(t, s))
+		Write(t, at+repliesSuffix, encodedReplies(t, s))
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	return func() []string { return recorded(t, dir) }
+	return func() []string { return questionsAsked(t, dir) }
 }
 
-// recorded is what the stand-ins of one directory were asked, one line per
-// invocation, in the order they ran.
-func recorded(t *testing.T, dir string) []string {
+func questionsAsked(t *testing.T, dir string) []string {
 	out, err := os.ReadFile(filepath.Join(dir, questionLog))
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatalf("read %s: %v", questionLog, err)
@@ -93,12 +91,11 @@ func recorded(t *testing.T, dir string) []string {
 const (
 	repliesSuffix = ".replies"
 	questionLog   = "log"
+
+	exitOfNoTool = 2 // no tool work reaches answers with it
 )
 
-// promised is a stub's replies as its stand-in reads them back, the stub that
-// answers the same way whatever it is asked being the one reply naming no
-// question.
-func promised(t *testing.T, s Stub) string {
+func encodedReplies(t *testing.T, s Stub) string {
 	t.Helper()
 	replies := s.Replies
 	if len(replies) == 0 {
@@ -110,10 +107,7 @@ func promised(t *testing.T, s Stub) string {
 	return string(body)
 }
 
-// standIn answers as the tool this binary was reached under and never comes
-// back, where a [Stubs] call left replies beside that name. Anything else is a
-// process that goes on to run tests.
-func standIn() {
+func exitIfStandIn() {
 	at, err := exec.LookPath(os.Args[0])
 	if err != nil {
 		return
@@ -125,19 +119,17 @@ func standIn() {
 	var replies []Reply
 	must(json.Unmarshal(body, &replies))
 	dir, name, args := filepath.Dir(at), filepath.Base(at), os.Args[1:]
-	record(dir, name, args)
+	recordQuestion(dir, name, args)
 	for _, r := range replies {
 		if r.matches(args) {
 			os.Exit(r.say(name, args))
 		}
 	}
-	// Exit 2, which none of the tools work reaches means as an answer of its own.
 	fmt.Fprintf(os.Stderr, "%s: no reply to: %s\n", name, strings.Join(args, " "))
-	os.Exit(2)
+	os.Exit(exitOfNoTool)
 }
 
-// record writes one question down where the directory's stand-ins keep them.
-func record(dir, name string, args []string) {
+func recordQuestion(dir, name string, args []string) {
 	log, err := os.OpenFile(filepath.Join(dir, questionLog), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	must(err)
 	_, err = fmt.Fprintln(log, run.CommandLine(name, args...))
@@ -149,11 +141,9 @@ func (r Reply) matches(args []string) bool {
 	return !slices.ContainsFunc(r.To, func(word string) bool { return !slices.Contains(args, word) })
 }
 
-// say runs what the reply has to run, then answers on each stream and comes back
-// with the status it exits under. The command is given the question in its
-// positional arguments, and one that fails takes the stand-in down with it.
 func (r Reply) say(name string, args []string) int {
 	if r.Shell != "" {
+		// sh takes the word after its script as $0, so the question starts at $1.
 		cmd := exec.Command("sh", append([]string{"-c", r.Shell, name}, args...)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {

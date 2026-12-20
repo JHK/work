@@ -9,12 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// git's two commands and nothing besides, a line saying each. No ticket is
-// touched and no tracker asked: a worktree going away reaches neither seam.
 func TestRemoveTakesTheWorktreeAndItsBranch(t *testing.T) {
 	s := repository(t)
-	path := s.opened("scratch")
-	// A commit of its own is what git would refuse to delete the branch over.
+	path := s.addWorktree("scratch")
+	// git branch --delete would refuse a branch whose commit never landed.
 	testenv.Git(t, path, "commit", "--allow-empty", "-m", "never landed")
 
 	r := s.run("remove", "scratch")
@@ -27,7 +25,7 @@ func TestRemoveTakesTheWorktreeAndItsBranch(t *testing.T) {
 
 func TestRemoveADetachedWorktreeTakesNoBranch(t *testing.T) {
 	s := repository(t)
-	path := s.detached("adrift")
+	path := s.addDetachedWorktree("adrift")
 
 	r := s.run("remove", "adrift")
 
@@ -35,12 +33,10 @@ func TestRemoveADetachedWorktreeTakesNoBranch(t *testing.T) {
 	require.NoDirExists(t, path, "the worktree is still on disk")
 }
 
-// A name carrying a separator nests, so a removal that left its directories
-// behind would leave the worktree directory growing: docs/references/cli.md#remove.
 func TestRemoveDropsTheDirectoriesItEmptied(t *testing.T) {
 	s := repository(t)
-	kept := s.opened("feature/kept")
-	gone := s.opened("feature/gone")
+	kept := s.addWorktree("feature/kept")
+	gone := s.addWorktree("feature/gone")
 	nest := filepath.Dir(gone)
 
 	r := s.run("remove", "feature/gone")
@@ -52,10 +48,9 @@ func TestRemoveDropsTheDirectoriesItEmptied(t *testing.T) {
 
 	last.came(t, result{Out: "removed worktree " + kept + "\ndeleted branch feature/kept\n"})
 	require.NoDirExists(t, nest, "the directory the removal emptied was left behind")
-	require.DirExists(t, defaultDir(s.Repo), "the worktree directory went with the last worktree under it")
+	require.DirExists(t, defaultWorktreesDir(s.Repo), "the worktree directory went with the last worktree under it")
 }
 
-// Over the worktrees open, and --force is read all the same.
 func TestRemoveWithNoNameTakesThePickersRow(t *testing.T) {
 	tests := []struct {
 		name string
@@ -66,21 +61,18 @@ func TestRemoveWithNoNameTakesThePickersRow(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// The row index is fzf's answer, and the main worktree is not among the rows.
 			s := repository(t, testenv.Stub{Name: "fzf", Says: "0\tscratch\n"})
-			path := s.opened("scratch")
+			path := s.addWorktree("scratch")
 
 			r := s.run(tt.args...)
 
-			r.came(t, result{Out: "removed worktree " + path + "\ndeleted branch scratch\n", Asked: []string{putUp}})
+			r.came(t, result{Out: "removed worktree " + path + "\ndeleted branch scratch\n", Asked: []string{pickerPutUp}})
 			require.NoDirExists(t, path, "the worktree the picker offered is still on disk")
 		})
 	}
 }
 
-// A worktree carrying changes is work's own to refuse, ahead of git and naming
-// --force: see R5 of docs/rules/refusals.md. Nothing is half removed, and
-// --force takes it wherever that sits.
+// R5 of docs/rules/refusals.md.
 func TestRemoveRefusesAWorktreeCarryingChanges(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -92,7 +84,7 @@ func TestRemoveRefusesAWorktreeCarryingChanges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := repository(t)
-			path := s.opened("scratch")
+			path := s.addWorktree("scratch")
 			testenv.Write(t, filepath.Join(path, "new"), "loose")
 
 			r := s.run("remove", "scratch")
@@ -110,8 +102,7 @@ func TestRemoveRefusesAWorktreeCarryingChanges(t *testing.T) {
 	}
 }
 
-// Every worktree sits under the main worktree, so the refusal survives being
-// typed from inside one.
+// R5 of docs/rules/refusals.md.
 func TestRemoveRefusesTheMainWorktree(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -123,7 +114,7 @@ func TestRemoveRefusesTheMainWorktree(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := repository(t)
-			scratch := s.opened("scratch")
+			scratch := s.addWorktree("scratch")
 			if tt.stoodIn {
 				s.Dir = scratch
 			}
@@ -139,19 +130,15 @@ func TestRemoveRefusesTheMainWorktree(t *testing.T) {
 	}
 }
 
-// git would take the worktree the shell stands in and leave it in a directory
-// that is gone, so the refusal is work's own. A worktree nested in that one goes
-// with it, so standing in the nested one is standing in this one.
+// R5 of docs/rules/refusals.md.
 func TestRemoveRefusesTheWorktreeStoodIn(t *testing.T) {
 	tests := []struct {
-		name string
-		// stoodIn is where the shell stands, which the case makes under the worktree.
-		stoodIn func(t *testing.T, s *session, scratch string) string
+		name     string
+		standsIn func(t *testing.T, s *session, scratch string) string
 	}{
 		{"the worktree itself", func(_ *testing.T, _ *session, scratch string) string { return scratch }},
 		{"a directory under it", func(t *testing.T, _ *session, scratch string) string {
-			// A directory and nothing in it, so the worktree is clean and only the rule
-			// about where the shell stands can be what refuses.
+			// Left empty, so git still reports the worktree clean.
 			within := filepath.Join(scratch, "within")
 			require.NoError(t, os.MkdirAll(within, 0o755))
 			return within
@@ -165,10 +152,9 @@ func TestRemoveRefusesTheWorktreeStoodIn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := repository(t)
-			scratch := s.opened("scratch")
-			s.Dir = tt.stoodIn(t, s, scratch)
+			scratch := s.addWorktree("scratch")
+			s.Dir = tt.standsIn(t, s, scratch)
 
-			// --force takes an unclean worktree; it is no way past this one.
 			for _, args := range [][]string{{"remove", "scratch"}, {"remove", "--force", "scratch"}} {
 				r := s.run(args...)
 
@@ -180,9 +166,6 @@ func TestRemoveRefusesTheWorktreeStoodIn(t *testing.T) {
 	}
 }
 
-// Nothing to remove is refused before anything is touched, and the refusal
-// invites no verb that would create it. A name nothing answers for and a place
-// an integration answers for that has no worktree read as their own thing.
 func TestRemoveWhatIsNotThere(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -196,8 +179,6 @@ func TestRemoveWhatIsNotThere(t *testing.T) {
 			"nothing answers for \"nowhere\"",
 		},
 		{
-			// A bare number is the forge's by its spelling alone, so the place is made
-			// without gh being asked for it.
 			"a place with no worktree open",
 			integrationsOn("github"), "7",
 			"pr-7 has no worktree to remove",
@@ -206,8 +187,8 @@ func TestRemoveWhatIsNotThere(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := repository(t)
-			s.settings(tt.settings)
-			scratch := s.opened("scratch")
+			s.writeSettings(tt.settings)
+			scratch := s.addWorktree("scratch")
 
 			r := s.run("remove", tt.target)
 

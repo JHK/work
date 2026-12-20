@@ -10,9 +10,7 @@ import (
 // Module is the module every package of this repository sits under.
 const Module = "github.com/JHK/work-cli"
 
-// machineHome is the home directory the process started under, read before init
-// takes it away. The go tool keeps its caches there, and [Listed] is the one
-// thing a test runs that needs them.
+// Read before init takes HOME away: the go tool keeps its caches there.
 var machineHome = os.Getenv("HOME")
 
 // Listed runs go list over the module rooted at root and hands back the line it

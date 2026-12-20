@@ -8,17 +8,12 @@ import (
 	"github.com/JHK/work-cli/internal/testenv"
 )
 
-// The root's three and --force on the verb that uses it are the whole of the
-// command line's flags. Nothing spells one on the root beyond those, which the
-// bare form would then take ahead of go. R2 of docs/rules/command-grammar.md.
+// R2 of docs/rules/command-grammar.md.
 func TestWhereEachFlagIsDeclared(t *testing.T) {
 	s := repository(t)
-	// Every integration switched on, so a flag an integration reached the command
-	// line with would show up here.
-	s.settings(integrationsOn("claude", "beads", "mise", "github"))
+	// All of them on, since none may bring the command line a flag of its own.
+	s.writeSettings(integrationsOn("claude", "beads", "mise", "github"))
 
-	// The help is on every command and the level is handed down to every command;
-	// the version is the root's alone, and --force is remove's.
 	want := map[string][]string{
 		"":            {"help", "log-level", "version"},
 		"go":          {"help", "log-level"},
@@ -35,21 +30,18 @@ func TestWhereEachFlagIsDeclared(t *testing.T) {
 	}
 	got := map[string][]string{}
 	for where := range want {
-		got[where] = s.prints(strings.Fields(where)...)
+		got[where] = s.flagsInHelpOf(strings.Fields(where)...)
 	}
 
 	testenv.Equal(t, want, got, "a command offers other flags than R2 leaves it")
 }
 
-// flagLine is how --help writes a flag, which is the one place a reader is given
-// the set: a flag declared and hidden is written nowhere.
 var flagLine = regexp.MustCompile(`(?m)^\s+(?:-\w, )?--([\w-]+)`)
 
-// prints is the flags a command offers a reader, which is what --help lists.
-func (s *session) prints(args ...string) []string {
+func (s *session) flagsInHelpOf(args ...string) []string {
 	s.t.Helper()
 	r := s.run(append(args, "--help")...)
-	r.came(s.t, result{}, besides("Out"))
+	r.came(s.t, result{}, ignoring("Out"))
 	var flags []string
 	for _, m := range flagLine.FindAllStringSubmatch(r.Out, -1) {
 		flags = append(flags, m[1])
@@ -57,8 +49,7 @@ func (s *session) prints(args ...string) []string {
 	return flags
 }
 
-// A word the command line does not take is refused rather than read as something
-// else: R2 of docs/rules/command-grammar.md over every verb at once.
+// R2 of docs/rules/command-grammar.md.
 func TestCommandRejects(t *testing.T) {
 	tests := []struct {
 		name string
@@ -70,42 +61,34 @@ func TestCommandRejects(t *testing.T) {
 		{"two identifiers on switch", []string{"switch", "bd-1", "bd-2"}},
 		{"a verb's flag on switch", []string{"switch", "bd-1", "--force"}},
 		{"adding two worktrees at once", []string{"add", "scratch", "other"}},
-		// carry takes the one identifier and no listing stands in for it.
 		{"carrying two worktrees at once", []string{"carry", "scratch", "other"}},
 		{"another verb's flag on carry", []string{"carry", "scratch", "--force"}},
-		// remove declares --force and nothing else, so a root flag is unknown to it.
 		{"a root flag on remove", []string{"remove", "scratch", "--version"}},
 		{"removing two worktrees at once", []string{"remove", "scratch", "other"}},
-		// move takes the two positions and no flag at all.
 		{"a name, a destination and a third word", []string{"move", "scratch", "settled", "over"}},
 		{"a root flag on move", []string{"move", "scratch", "--version"}},
 		{"another verb's flag on move", []string{"move", "scratch", "--force"}},
-		// Listing takes no argument: a name to filter on is go's.
 		{"list with a name", []string{"list", "scratch"}},
 		{"a root flag on list", []string{"list", "--version"}},
 		{"unknown flag", []string{"bd-1", "--turbo"}},
-		// The level's value is mandatory: the word behind it is read as that value.
 		{"the level with no value", []string{"--log-level"}},
 		{"a verb where the level's value goes", []string{"--log-level", "list"}},
-		// config carries sub-verbs, and dump takes nothing.
 		{"config with a sub-verb it does not carry", []string{"config", "bogus"}},
 		{"config dump with an argument", []string{"config", "dump", "extra"}},
 		{"a verb's flag on config dump", []string{"config", "dump", "--force"}},
-		// edit opens the one file of the user's, and carries no flag at all.
 		{"config edit with an argument", []string{"config", "edit", "extra"}},
 		{"a verb's flag on config edit", []string{"config", "edit", "--force"}},
 		{"init without a shell", []string{"init"}},
 		{"init with a shell work does not print", []string{"init", "tcsh"}},
 		{"init with two shells", []string{"init", "bash", "fish"}},
 	}
-	// One repository for the lot: a word the command line refuses never reaches it.
 	s := repository(t)
-	s.settings(integrationsOn("claude", "beads"))
+	s.writeSettings(integrationsOn("claude", "beads"))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := s.run(tt.args...)
 
-			r.came(t, result{Code: 1}, saidApart)
+			r.came(t, result{Code: 1}, ignoringWhatWasSaid)
 		})
 	}
 }

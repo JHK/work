@@ -9,5 +9,4 @@ import (
 
 func TestMain(m *testing.M) { testenv.Main(m) }
 
-// root is where the module sits, from the directory these tests run in.
-const root = "../.."
+const moduleRoot = "../.."

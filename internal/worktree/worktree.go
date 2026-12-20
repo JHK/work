@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 )
 
-// The words the vocabulary is made of, one defined type each.
 type (
 	// IntegrationName is the name a resolver or an action goes by.
 	IntegrationName string
@@ -93,8 +92,7 @@ type Integration interface {
 // name nothing supplied renders as its [Unset] value.
 type Values map[ValueName]any
 
-// Merge takes in another set of values, leaving every name already set alone: the
-// first to set a name owns it.
+// Merge leaves every name already set alone.
 func (v Values) Merge(other Values) {
 	for name, value := range other {
 		if _, taken := v[name]; !taken {
@@ -103,7 +101,6 @@ func (v Values) Merge(other Values) {
 	}
 }
 
-// The names a command may place.
 const (
 	SourceValue  ValueName = "Source"
 	IDValue      ValueName = "ID"
@@ -114,8 +111,7 @@ const (
 	LabelsValue  ValueName = "Labels"
 )
 
-// ValueNames are those names, in the order a listing of them reads. A name
-// outside them is never supplied.
+// ValueNames are all the names ever supplied, in the order a listing of them reads.
 func ValueNames() []ValueName {
 	return []ValueName{SourceValue, IDValue, TitleValue, NameValue, DirValue, SubjectValue, LabelsValue}
 }

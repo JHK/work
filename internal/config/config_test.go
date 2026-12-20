@@ -12,27 +12,24 @@ import (
 
 func TestMain(m *testing.M) { testenv.Main(m) }
 
-// spelling is the key a field is written as: its toml tag, or its name
-// lowercased where it has none, which is what the decoder matches.
-func spelling(f reflect.StructField) string {
+func keyInTOML(f reflect.StructField) string {
 	if tag, ok := f.Tag.Lookup("toml"); ok {
 		return tag
 	}
 	return strings.ToLower(f.Name)
 }
 
-// The settings a dump names are the settings the tables declare, under the
-// spelling a settings file loads back. No command reaches [Config.keys].
+// No command lists the settings the tables declare.
 func TestEveryDeclaredSettingIsDumped(t *testing.T) {
 	var want []string
 	for table := range reflect.TypeFor[Config]().Fields() {
-		// A field that is no table is a key of its own, standing above them all.
-		if table.Type.Kind() != reflect.Struct {
-			want = append(want, spelling(table))
+		standsInNoTable := table.Type.Kind() != reflect.Struct
+		if standsInNoTable {
+			want = append(want, keyInTOML(table))
 			continue
 		}
 		for field := range table.Type.Fields() {
-			want = append(want, strings.ToLower(table.Name)+"."+spelling(field))
+			want = append(want, strings.ToLower(table.Name)+"."+keyInTOML(field))
 		}
 	}
 
@@ -43,8 +40,7 @@ func TestEveryDeclaredSettingIsDumped(t *testing.T) {
 	testenv.Equal(t, want, got, "the dump and the tables name different settings")
 }
 
-// A Config that never reached Load still names a directory, a branch and a
-// command. No command reaches a zero Config; only the compiler hands one over.
+// No command reaches a Config that Load did not make.
 func TestTheZeroConfigNamesWhatWorkNeeds(t *testing.T) {
 	var c Config
 

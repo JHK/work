@@ -10,11 +10,11 @@ import (
 	"github.com/JHK/work-cli/internal/wiring"
 )
 
-// version is stamped by the mise build tasks and the release build; a plain go build keeps the default.
+// Stamped through -ldflags by the mise build tasks and the release build.
 var version = "dev"
 
 func main() {
-	logLevel := cli.LogLevel()
+	logLevel := cli.DefaultLogLevel()
 	slog.SetDefault(cli.Logger(os.Stderr, logLevel))
 	os.Exit(cli.Execute(version, wiring.Wire, os.Args[1:], os.Stdout, logLevel))
 }

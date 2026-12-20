@@ -9,8 +9,6 @@ import (
 	"golang.org/x/term"
 )
 
-// Logger builds the log work says on: the level at a glance and the sentence,
-// from the level given upwards, coloured where the stream is a terminal.
 func Logger(w io.Writer, from slog.Leveler) *slog.Logger {
 	return slog.New(tint.NewTextHandler(w, &tint.Options{
 		Level:   from,

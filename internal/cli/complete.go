@@ -10,19 +10,16 @@ import (
 	"github.com/JHK/work-cli/internal/work"
 )
 
-// offers is a verb's listing put up for the shell: the rows alone, a refusal on
-// stderr landing in the completions it is drawing.
-func (v verbs) offers(l listing) func() ([]work.Candidate, error) {
+func (v verbs) completionRows(l listing) func() ([]work.Candidate, error) {
 	return func() ([]work.Candidate, error) {
-		return within(v, func(env work.Env) ([]work.Candidate, error) {
+		return inRepository(v, func(env work.Env) ([]work.Candidate, error) {
+			// A refusal said here would land in the completions the shell is drawing.
 			rows, _, err := l.rows(env)
 			return rows, err
 		})
 	}
 }
 
-// suggest answers a tab press on a verb's argument. A second word completes
-// nothing, and so does a repository that will not answer.
 func suggest(list func() ([]work.Candidate, error)) cobra.CompletionFunc {
 	return func(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		var candidates []work.Candidate
@@ -33,8 +30,6 @@ func suggest(list func() ([]work.Candidate, error)) cobra.CompletionFunc {
 	}
 }
 
-// completions renders candidates the way the shell reads them: the name to
-// complete, then its title in the description column.
 func completions(candidates []work.Candidate) []cobra.Completion {
 	out := make([]cobra.Completion, len(candidates))
 	for i, c := range candidates {
@@ -47,32 +42,26 @@ func completions(candidates []work.Candidate) []cobra.Completion {
 	return out
 }
 
-// snippet is what work init prints for one shell: the function, then the
-// completions.
-type snippet struct {
+type shellIntegration struct {
 	shell      string
 	function   string
 	completion func(root *cobra.Command, out io.Writer, desc bool) error
 }
 
-// snippets are the shells [work init] answers to.
-var snippets = []snippet{
-	{"bash", shim.Bash, (*cobra.Command).GenBashCompletionV2},
+var shellIntegrations = []shellIntegration{
+	{"bash", shim.BashAndZsh, (*cobra.Command).GenBashCompletionV2},
 	{"fish", shim.Fish, (*cobra.Command).GenFishCompletion},
-	{"zsh", shim.Bash, zshCompletion},
+	{"zsh", shim.BashAndZsh, zshCompletion},
 }
 
-// zshCompletion is cobra's zsh generator in the shape the others take. That
-// generator spells no argument for the descriptions and writes them regardless.
+// GenZshCompletion always writes the descriptions.
 func zshCompletion(root *cobra.Command, out io.Writer, _ bool) error {
 	return root.GenZshCompletion(out)
 }
 
-// initCommand prints the shell integration. It opens no repository and asks no
-// tool anything.
 func initCommand() *cobra.Command {
-	valid := make([]cobra.Completion, len(snippets))
-	for i, in := range snippets {
+	valid := make([]cobra.Completion, len(shellIntegrations))
+	for i, in := range shellIntegrations {
 		valid[i] = cobra.CompletionWithDesc(in.shell, in.shell+" shell integration")
 	}
 	return &cobra.Command{
@@ -90,7 +79,7 @@ into the worktree, and completes the commands and each verb's argument.`,
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		ValidArgs: valid,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in, ok := snippetFor(args[0])
+			in, ok := shellIntegrationFor(args[0])
 			if !ok {
 				return fmt.Errorf("no %s integration", args[0])
 			}
@@ -103,12 +92,11 @@ into the worktree, and completes the commands and each verb's argument.`,
 	}
 }
 
-// snippetFor is what work prints for a shell, and whether it prints for one.
-func snippetFor(shell string) (snippet, bool) {
-	for _, in := range snippets {
+func shellIntegrationFor(shell string) (shellIntegration, bool) {
+	for _, in := range shellIntegrations {
 		if in.shell == shell {
 			return in, true
 		}
 	}
-	return snippet{}, false
+	return shellIntegration{}, false
 }

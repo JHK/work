@@ -8,31 +8,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// bare stands a shell in a bare clone, which git reports no toplevel for and
-// which lists a row of its own with no working tree behind it.
-func bare(t *testing.T, answering ...testenv.Stub) *session {
+// git reports no toplevel for a bare clone, and lists a row for it with no working
+// tree behind.
+func bareClone(t *testing.T, answering ...testenv.Stub) *session {
 	t.Helper()
 	s := repository(t, answering...)
 	dir := t.TempDir()
 	testenv.Git(t, dir, "clone", "--bare", s.Repo, "repo.git")
-	s.Repo = resolved(t, filepath.Join(dir, "repo.git"))
+	s.Repo = withoutSymlinks(t, filepath.Join(dir, "repo.git"))
 	s.Dir = s.Repo
 	return s
 }
 
-// No tool is asked anything: R5 of docs/rules/refusals.md. Every verb opens a
-// repository, so go stands for them all.
+// R5 of docs/rules/refusals.md.
 func TestOutsideARepositoryTheRefusalIsWorksOwn(t *testing.T) {
 	s := repository(t)
 	s.Dir = t.TempDir()
-	s.settings(integrationsOn("beads", "github"))
+	s.writeSettings(integrationsOn("beads", "github"))
 
 	r := s.run("go")
 
 	r.came(t, result{Code: 1, Errored: []string{"no git repository here"}})
 
-	// git translates that answer, and the refusal is read apart from it. A machine
-	// without the locale installed answers in English anyway, which still passes.
+	// Without this locale installed git answers in English, and the case still passes.
 	t.Setenv("LC_ALL", "de_DE.UTF-8")
 
 	translated := s.run("go")
@@ -40,24 +38,20 @@ func TestOutsideARepositoryTheRefusalIsWorksOwn(t *testing.T) {
 	translated.came(t, result{Code: 1, Errored: []string{"no git repository here"}})
 }
 
-// A bare clone is the repository itself, from the directory it sits in and from
-// inside its worktrees, and the row it lists for itself is no worktree to reach.
 func TestABareRepositoryIsTheRepositoryItself(t *testing.T) {
-	put := putsUp(t)
-	s := bare(t, put.dismisses())
-	one := s.opened("one")
-	s.opened("two")
+	picker := newRecordingPicker(t)
+	s := bareClone(t, picker.dismissing())
+	one := s.addWorktree("one")
+	s.addWorktree("two")
 
 	r := s.run("list")
 
 	r.came(t, result{Out: "one\ntwo\n"})
 
-	// Nothing holds the bare directory, so a screen is the other thing that could
-	// put a row up for it.
 	putting := s.run("go")
 
-	putting.came(t, result{Code: 1, Asked: []string{putUp}})
-	testenv.Equal(t, []string{"one", "two"}, retyped(put.rows()), "the row a bare repository lists for itself was put up")
+	putting.came(t, result{Code: 1, Asked: []string{pickerPutUp}})
+	testenv.Equal(t, []string{"one", "two"}, namesOnScreen(picker.takeRows()), "the row a bare repository lists for itself was put up")
 
 	s.Dir = one
 
@@ -66,14 +60,12 @@ func TestABareRepositoryIsTheRepositoryItself(t *testing.T) {
 	inside.came(t, result{Out: "one\ntwo\n"})
 }
 
-// The bare directory is both the repository a worktree lands under and the
-// checkout its branch forks from, there being no other.
 func TestAWorktreeUnderABareRepositoryForksFromItsHead(t *testing.T) {
-	s := bare(t)
+	s := bareClone(t)
 
 	r := s.run("add", "two")
 
-	r.came(t, result{Answered: s.at("two")})
+	r.came(t, result{Answered: s.worktreePath("two")})
 	require.Equal(t, testenv.Git(t, s.Repo, "rev-parse", "HEAD"), testenv.Git(t, r.Answered, "rev-parse", "HEAD"),
 		"the worktree is not at the bare repository's HEAD")
 }

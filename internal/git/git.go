@@ -1,5 +1,3 @@
-// Package git is the read-only-by-default adapter over the git worktree
-// commands work needs.
 package git
 
 import (
@@ -15,15 +13,14 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Root reports the main worktree of the repository containing dir, so a call
-// from inside a linked worktree still resolves to the main worktree. A bare
-// repository is its own, having no checkout to stand in.
+// Root is the main worktree even where dir is in a linked one, and a bare
+// repository's own directory.
 func Root(dir worktree.Path) (worktree.Repo, error) {
 	out, err := git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--is-bare-repository")
 	if err != nil {
-		// Only a directory with no repository is work's own; a git that cannot read
-		// the one that is there keeps its own words, which name the way out.
-		if !strings.Contains(err.Error(), "not a git repository") {
+		// Any other failure keeps git's words, which name the way out.
+		noRepository := strings.Contains(err.Error(), "not a git repository")
+		if !noRepository {
 			return "", err
 		}
 		return "", errors.New("no git repository here")
@@ -35,34 +32,30 @@ func Root(dir worktree.Path) (worktree.Repo, error) {
 	if bare == "true" {
 		return worktree.Repo(commonDir), nil
 	}
-	// The two differ only inside a linked worktree, where the main worktree is where
-	// the common git directory sits.
-	if filepath.Clean(gitDir) != commonDir {
+	inLinkedWorktree := filepath.Clean(gitDir) != commonDir
+	if inLinkedWorktree {
 		if filepath.Base(commonDir) == ".git" {
 			return worktree.Repo(filepath.Dir(commonDir)), nil
 		}
 		return worktree.Repo(commonDir), nil
 	}
-	// Asked rather than inferred: a main worktree's git directory need not be the
-	// .git beside it, and only git knows where its working tree is.
+	// A main worktree's git directory need not be the .git beside it.
 	top, err := git(dir, "rev-parse", "--show-toplevel")
 	return worktree.Repo(top), err
 }
 
-// SameDir reports whether two paths name the same directory.
 func SameDir(a, b worktree.Path) bool {
 	return realPath(a) == realPath(b)
 }
 
-// Inside reports whether path is dir or sits below it.
+// Inside is true of dir itself too.
 func Inside(path, dir worktree.Path) bool {
 	_, ok := RelativeTo(path, dir)
 	return ok
 }
 
-// RelativeTo takes the symlinks of both out, and is false where path sits
-// outside dir. A path that is dir sits at ".".
-func RelativeTo(path, dir worktree.Path) (string, bool) {
+// RelativeTo is "." where path is dir.
+func RelativeTo(path, dir worktree.Path) (rel string, inside bool) {
 	rel, err := filepath.Rel(realPath(dir), realPath(path))
 	if err != nil || !filepath.IsLocal(rel) {
 		return "", false
@@ -70,8 +63,7 @@ func RelativeTo(path, dir worktree.Path) (string, bool) {
 	return rel, true
 }
 
-// git reports worktrees with symlinks already resolved, so a path is compared by
-// the real one.
+// git reports a worktree with its symlinks resolved, so paths compare by the real one.
 func realPath(path worktree.Path) string {
 	if p, err := filepath.EvalSymlinks(string(path)); err == nil {
 		return p
@@ -79,16 +71,14 @@ func realPath(path worktree.Path) string {
 	return filepath.Clean(string(path))
 }
 
-// Worktree is one checkout git has registered.
 type Worktree struct {
 	Path   worktree.Path
-	Branch worktree.Branch // short name; empty when the worktree is detached
-	Bare   bool            // no working tree, as a bare repository reports for itself
-	Main   bool            // the repository's own worktree, rather than one linked to it
+	Branch worktree.Branch // empty where the worktree is detached
+	Bare   bool            // the row a bare repository lists for itself, with no working tree
+	Main   bool
 }
 
-// Worktrees lists every worktree the repository has, the repository's own at
-// their head, which is read off the path rather than off the order git reports.
+// Worktrees lists the main worktree first.
 func Worktrees(repo worktree.Repo) ([]Worktree, error) {
 	out, err := inRepo(repo, "worktree", "list", "--porcelain")
 	if err != nil {
@@ -125,17 +115,14 @@ func mainFirst(repo worktree.Repo, list []Worktree) []Worktree {
 	return list
 }
 
-// HasBranch reports whether a local branch of that name exists.
 func HasBranch(repo worktree.Repo, branch worktree.Branch) bool {
 	_, err := inRepo(repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+string(branch))
 	return err == nil
 }
 
-// origin is the one remote work reads.
 const origin = "origin"
 
-// OriginURL reports where origin points, or "" where the repository has no such
-// remote.
+// OriginURL is empty where the repository has no origin.
 func OriginURL(repo worktree.Repo) string {
 	url, err := inRepo(repo, "remote", "get-url", origin)
 	if err != nil {
@@ -144,8 +131,7 @@ func OriginURL(repo worktree.Repo) string {
 	return url
 }
 
-// Fetch fetches a single refspec from origin.
-func Fetch(repo worktree.Repo, refspec string) error {
+func FetchFromOrigin(repo worktree.Repo, refspec string) error {
 	_, err := inRepo(repo, "fetch", origin, refspec)
 	return err
 }
@@ -159,32 +145,24 @@ func TrackOriginRef(repo worktree.Repo, branch worktree.Branch, ref string) erro
 	return err
 }
 
-// AddWorktree checks an existing branch out into a new worktree.
-func AddWorktree(repo worktree.Repo, path worktree.Path, branch worktree.Branch) error {
-	return add(worktree.Path(repo), path, string(branch))
+func AddWorktreeOnExistingBranch(repo worktree.Repo, path worktree.Path, branch worktree.Branch) error {
+	return addWorktree(worktree.Path(repo), path, string(branch))
 }
 
-// NewWorktree checks a branch of its own out into a new worktree, forked from
-// what the checkout at from has at HEAD. git refuses a branch that already
-// exists, which is what asserts the name is free.
-func NewWorktree(from, path worktree.Path, branch worktree.Branch) error {
-	return add(from, path, "-b", string(branch))
+func AddWorktreeOnNewBranch(forkFrom, path worktree.Path, branch worktree.Branch) error {
+	return addWorktree(forkFrom, path, "-b", string(branch))
 }
 
-// Vacant refuses a path something already sits at, a worktree needing the whole
-// directory to itself.
-func Vacant(path worktree.Path) error {
+func CheckVacant(path worktree.Path) error {
 	if _, err := os.Lstat(string(path)); err == nil {
 		return fmt.Errorf("%s is already there; take that directory away first", path)
 	}
 	return nil
 }
 
-// MoveWorktree moves a worktree's directory and registers it where it landed.
-// git nests the worktree inside a destination already there rather than refusing
-// it, so that refusal is this adapter's.
 func MoveWorktree(repo worktree.Repo, from, to worktree.Path) error {
-	if err := Vacant(to); err != nil {
+	// git would nest the worktree inside a destination already there.
+	if err := CheckVacant(to); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(string(to)), 0o755); err != nil {
@@ -194,41 +172,34 @@ func MoveWorktree(repo worktree.Repo, from, to worktree.Path) error {
 	return err
 }
 
-// RenameBranch renames a local branch, the worktree that has it checked out
-// following it. git refuses a name another branch already holds.
 func RenameBranch(repo worktree.Repo, from, to worktree.Branch) error {
 	_, err := inRepo(repo, "branch", "--move", string(from), string(to))
 	return err
 }
 
-// Dirty reports whether a worktree carries modified or untracked files, asked as
-// git's own removal asks it. One it cannot read counts as clean.
+// Dirty asks as git's own removal does. A worktree it cannot read counts as clean.
 func Dirty(path worktree.Path) bool {
 	out, err := git(path, "status", "--porcelain", "--ignore-submodules=none")
 	return err == nil && out != ""
 }
 
-// Stash saves the working state of the checkout at dir, untracked files in and
-// ignored files left where they are, and says whether there was any to save.
-func Stash(dir worktree.Path) (bool, error) {
-	before := stashed(dir)
+func Stash(dir worktree.Path) (saved bool, _ error) {
+	before := countStashEntries(dir)
 	if _, err := git(dir, "stash", "push", "--include-untracked"); err != nil {
 		return false, err
 	}
-	return stashed(dir) > before, nil
+	return countStashEntries(dir) > before, nil
 }
 
-// Unstash pops the repository's topmost stash entry into the checkout at dir,
-// staged staying staged. One that will not apply keeps it, dir part-written.
+// Unstash keeps the entry where it will not apply, and may leave dir part-written.
 func Unstash(dir worktree.Path) error {
 	_, err := git(dir, "stash", "pop", "--index")
 	return err
 }
 
-// stashed is how many entries the repository's stash holds, none where there is
-// no stash. Counted rather than read off refs/stash, which two saves of the same
-// state in the one second leave pointing at the one commit.
-func stashed(dir worktree.Path) int {
+// Comparing refs/stash would miss a save: two of the same state within a second
+// make the one commit.
+func countStashEntries(dir worktree.Path) int {
 	out, err := git(dir, "rev-list", "--walk-reflogs", "--count", "refs/stash")
 	if err != nil {
 		return 0
@@ -240,9 +211,6 @@ func stashed(dir worktree.Path) int {
 	return n
 }
 
-// RemoveWorktree unregisters a worktree and deletes its directory. git refuses
-// one with modified or untracked files unless force, and the main worktree
-// either way.
 func RemoveWorktree(repo worktree.Repo, path worktree.Path, force bool) error {
 	args := []string{"worktree", "remove", string(path)}
 	if force {
@@ -252,10 +220,8 @@ func RemoveWorktree(repo worktree.Repo, path worktree.Path, force bool) error {
 	return err
 }
 
-// RemoveEmptyParents takes away the directories a worktree left empty above it,
-// stopping at dir and at the first one holding anything else.
-func RemoveEmptyParents(path, dir worktree.Path) {
-	rel, inside := RelativeTo(path, dir)
+func RemoveEmptyParents(path, upTo worktree.Path) {
+	rel, inside := RelativeTo(path, upTo)
 	if !inside {
 		return
 	}
@@ -268,27 +234,23 @@ func RemoveEmptyParents(path, dir worktree.Path) {
 	}
 }
 
-// DeleteBranch deletes a local branch whether or not its work has landed. git
-// refuses one a worktree still has checked out.
-func DeleteBranch(repo worktree.Repo, branch worktree.Branch) error {
+// ForceDeleteBranch is refused while a worktree has the branch checked out.
+func ForceDeleteBranch(repo worktree.Repo, branch worktree.Branch) error {
 	_, err := inRepo(repo, "branch", "--delete", "--force", string(branch))
 	return err
 }
 
-// add adds the worktree, git making the directories above it. -q leaves the
-// progress line off stderr, where a failure's own message is read from.
-func add(dir, path worktree.Path, args ...string) error {
+// -q leaves the progress line off stderr, where a failure's message is read from.
+func addWorktree(dir, path worktree.Path, args ...string) error {
 	_, err := git(dir, append([]string{"worktree", "add", "-q", string(path)}, args...)...)
 	return err
 }
 
-// git asks in English, git translating its refusals and this adapter reading
-// them apart.
+// git translates its refusals, and [Root] reads one of them.
 func git(dir worktree.Path, args ...string) (string, error) {
-	return run.InEnglish(string(dir), "git", args...)
+	return run.OutputInEnglish(string(dir), "git", args...)
 }
 
-// inRepo runs git in the repository's main worktree.
 func inRepo(repo worktree.Repo, args ...string) (string, error) {
 	return git(worktree.Path(repo), args...)
 }

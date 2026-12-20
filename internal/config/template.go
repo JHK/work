@@ -6,9 +6,6 @@ import (
 	"text/template"
 )
 
-// tmpl is one [text/template] kept alongside the text it was written as, so that
-// a refusal can quote it. Every setting that renders is parsed here, under
-// missingkey=error and over the functions its key offers.
 type tmpl struct {
 	t    *template.Template
 	text string
@@ -28,8 +25,7 @@ func (t tmpl) execute(data map[string]any) (string, error) {
 	return b.String(), err
 }
 
-// render is what the template comes to, empty where it cannot render.
-func (t tmpl) render(data map[string]any) string {
+func (t tmpl) renderOrEmpty(data map[string]any) string {
 	out, err := t.execute(data)
 	if err != nil {
 		return ""
@@ -37,8 +33,7 @@ func (t tmpl) render(data map[string]any) string {
 	return out
 }
 
-// must parses a compiled-in default, which cannot be at fault.
-func must[T any](kind, text string, parse func(string) (T, error), check func(*T) error) T {
+func mustBeValidDefault[T any](kind, text string, parse func(string) (T, error), check func(*T) error) T {
 	v, err := parse(text)
 	if err == nil {
 		err = check(&v)

@@ -1,6 +1,4 @@
-// Package work is the core beneath every front end: it asks the resolvers what
-// an identifier is, makes the worktree if it is not there, and hands it to an
-// action.
+// Package work is the core beneath every front end.
 package work
 
 import (
@@ -19,8 +17,6 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Resolver is the near seam: it says which places are its own, offers the picker
-// its candidates, and creates the worktree.
 type Resolver interface {
 	worktree.Integration
 
@@ -37,7 +33,7 @@ type Resolver interface {
 	// branch alone would.
 	//
 	// A resolver owns a worktree under the branch it named that worktree by, which
-	// is what [Env.Branches] prints, or a listing prints what cannot be retyped.
+	// is what [Env.WorktreeNames] prints, or a listing prints what cannot be retyped.
 	//
 	// [worktree.ErrUnknown] means this resolver does not answer for what it was
 	// shown, and the next one is asked. Every other error stops the run.
@@ -56,8 +52,6 @@ type Resolver interface {
 	Create(p worktree.Place, path worktree.Path) error
 }
 
-// Action is the far seam: what a worktree that exists is handed to, at either of
-// two moments.
 type Action interface {
 	worktree.Integration
 
@@ -70,35 +64,22 @@ type Action interface {
 	Open(t worktree.Tree) (worktree.Handoff, error)
 }
 
-// Integrations are the implementations behind the two seams, in the order they
-// are asked.
+// Integrations are in the order they are asked.
 type Integrations struct {
 	Resolvers []Resolver
 	Actions   []Action
 }
 
-// Wiring names the integrations for a repository once its settings are read.
-// checkout is where work was invoked, whose HEAD a new branch forks from; the
-// worktree itself still lands under repo. A front end asks with neither and
-// reads the names and flags alone off what comes back, so an integration wired
-// here reaches for nothing until it is asked a question.
-type Wiring func(repo worktree.Repo, checkout worktree.Path, cfg config.Config) Integrations
+// Wiring names integrations that reach for nothing until one is asked a question.
+type Wiring func(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) Integrations
 
-// Env is the repository work operates on, the directory it was invoked in, the
-// settings it reads, and the integrations behind its seams.
 type Env struct {
-	Repo worktree.Repo
-
-	// Dir is where work was invoked, which is what standing in a worktree is
-	// judged against. It is absolute, an empty one standing nowhere.
-	Dir worktree.Path
-
+	Repo         worktree.Repo
+	InvokedIn    worktree.Path // absolute, or empty to stand nowhere
 	Config       config.Config
 	Integrations Integrations
 }
 
-// Open finds the repository containing dir and wires the integrations cfg asks
-// for.
 func Open(dir worktree.Path, cfg config.Config, wire Wiring) (Env, error) {
 	repo, err := git.Root(dir)
 	if err != nil {
@@ -110,7 +91,7 @@ func Open(dir worktree.Path, cfg config.Config, wire Wiring) (Env, error) {
 	}
 	here := worktree.Path(abs)
 	sayWhatWorkRead(repo, here, cfg)
-	return Env{Repo: repo, Dir: here, Config: cfg, Integrations: wire(repo, dir, cfg)}, nil
+	return Env{Repo: repo, InvokedIn: here, Config: cfg, Integrations: wire(repo, dir, cfg)}, nil
 }
 
 func sayWhatWorkRead(repo worktree.Repo, here worktree.Path, cfg config.Config) {
@@ -127,8 +108,7 @@ func sayWhatWorkRead(repo worktree.Repo, here worktree.Path, cfg config.Config) 
 	slog.LogAttrs(ctx, slog.LevelDebug, "the settings in force", settings...)
 }
 
-// checkName says git's own refusal early: git worktree add reads a leading dash
-// as a switch, and no -- gets past, so git never reaches the name to judge it.
+// git worktree add reads a leading dash as a switch, and no -- gets past that.
 func checkName(name worktree.Name) error {
 	if strings.HasPrefix(string(name), "-") {
 		return fmt.Errorf("git will not name a branch %q", name)
@@ -136,22 +116,19 @@ func checkName(name worktree.Name) error {
 	return nil
 }
 
-// Candidate is one place to work: the place a resolver made of it, the worktree
-// it already has, and the resolver to go back to for the rest.
 type Candidate struct {
 	worktree.Place
-	Open bool   // a worktree for it already exists
-	Main bool   // that worktree is the repository's own
-	Icon string // the mark that resolver draws its rows with
+	HasWorktree bool
+	Main        bool
+	Icon        string
 
-	by     Resolver
-	path   worktree.Path
-	branch worktree.Branch // empty when it is detached
+	resolver Resolver
+	path     worktree.Path
+	branch   worktree.Branch // empty where the worktree is detached
 }
 
-// Dir is what the worktree's directory is called, empty where the candidate has
-// none. A name spelled with separators nests, so this is its last element alone.
-func (c Candidate) Dir() worktree.Name {
+// DirName is empty where the candidate has no worktree.
+func (c Candidate) DirName() worktree.Name {
 	if c.path == "" {
 		return ""
 	}
@@ -161,54 +138,46 @@ func (c Candidate) Dir() worktree.Name {
 // Path is empty where the candidate has no worktree.
 func (c Candidate) Path() worktree.Path { return c.path }
 
-// actionable is why a verb may not act on the worktree a candidate has: there is
-// none, it is the repository itself, or the process stands inside the one git is
-// about to move or take away, which would leave the shell in a directory that is
-// gone.
-func (e Env) actionable(c Candidate, verb string) error {
-	if !c.Open {
+func (e Env) checkActionable(c Candidate, verb string) error {
+	if !c.HasWorktree {
 		return fmt.Errorf("%s has no worktree to %s", c.Name, verb)
 	}
 	if c.Main {
 		return fmt.Errorf("%s is the main worktree; work %s acts on a worktree under it", c.Name, verb)
 	}
-	if e.holds(c) {
+	if e.standsWithin(c) {
 		return fmt.Errorf("%s is the worktree you are standing in; run work %s from outside it", c.Name, verb)
 	}
 	return nil
 }
 
-func opened(c Candidate, w git.Worktree) Candidate {
-	c.Open, c.path, c.branch, c.Main = true, w.Path, w.Branch, w.Main
+func withWorktree(c Candidate, w git.Worktree) Candidate {
+	c.HasWorktree, c.path, c.branch, c.Main = true, w.Path, w.Branch, w.Main
 	return c
 }
 
-// holds reports whether [Env.Dir] sits within the worktree a candidate has, a
-// worktree nested in that one counting as within it.
-func (e Env) holds(c Candidate) bool { return e.Dir != "" && git.Inside(e.Dir, c.path) }
+func (e Env) standsWithin(c Candidate) bool {
+	return e.InvokedIn != "" && git.Inside(e.InvokedIn, c.path)
+}
 
-// stoodIn is where the worktree the shell is in sits: the innermost of the ones
-// holding [Env.Dir], and empty where it stands outside them all.
-func (e Env) stoodIn(open []Candidate) worktree.Path {
+func (e Env) innermostStoodIn(open []Candidate) worktree.Path {
 	var found worktree.Path
 	for _, c := range open {
-		if e.holds(c) && (found == "" || git.Inside(c.path, found)) {
+		if e.standsWithin(c) && (found == "" || git.Inside(c.path, found)) {
 			found = c.path
 		}
 	}
 	return found
 }
 
-// lessStoodIn drops the row for the worktree at here, an empty here naming none.
-func lessStoodIn(rows []Candidate, here worktree.Path) []Candidate {
-	if here == "" {
+func withoutWorktreeAt(rows []Candidate, path worktree.Path) []Candidate {
+	// A row with no worktree has the empty path too.
+	if path == "" {
 		return rows
 	}
-	return slices.DeleteFunc(rows, func(c Candidate) bool { return c.path == here })
+	return slices.DeleteFunc(rows, func(c Candidate) bool { return c.path == path })
 }
 
-// Resolve maps an identifier to the place it names and to the worktree that
-// place already has.
 func (e Env) Resolve(arg worktree.ID) (Candidate, error) {
 	if arg == "" {
 		return Candidate{}, errors.New("no target given")
@@ -217,40 +186,32 @@ func (e Env) Resolve(arg worktree.ID) (Candidate, error) {
 	if err != nil {
 		return Candidate{}, err
 	}
-	c, err := e.place(arg, open)
+	c, err := e.candidateFor(arg, open)
 	if errors.Is(err, errUnanswered) {
 		return Candidate{}, fmt.Errorf("%w %q", errUnanswered, arg)
 	}
 	return c, err
 }
 
-// Unanswered reports whether a refusal is an identifier no integration answered
-// for.
-func Unanswered(err error) bool { return errors.Is(err, errUnanswered) }
+func IsUnanswered(err error) bool { return errors.Is(err, errUnanswered) }
 
-// Nameable reports whether a name is one a worktree could be made for.
 func Nameable(name worktree.Name) bool { return checkName(name) == nil }
 
-// place is the candidate an identifier names against the worktrees open. A name
-// nothing answered for comes back wrapping [errUnanswered].
-func (e Env) place(id worktree.ID, open []Candidate) (Candidate, error) {
-	// A worktree listed under the name is that worktree, whatever a resolver would
-	// make of it.
-	if named := byName(open, worktree.Name(id)); len(named) > 0 {
-		return preferred(named), nil
+func (e Env) candidateFor(id worktree.ID, open []Candidate) (Candidate, error) {
+	if named := candidatesNamed(open, worktree.Name(id)); len(named) > 0 {
+		return preferAttachedThenShortestBranch(named), nil
 	}
-	r, p, err := e.identify(id, worktree.Open{})
+	r, p, err := e.firstToIdentify(id, worktree.Open{})
 	if err != nil {
 		return Candidate{}, err
 	}
-	// A place no worktree could be made for is one nothing really answered for.
 	if err := checkName(p.Name); err != nil {
 		return Candidate{}, err
 	}
-	return e.locate(r, p, open)
+	return e.withItsWorktree(r, p, open)
 }
 
-func byName(open []Candidate, name worktree.Name) []Candidate {
+func candidatesNamed(open []Candidate, name worktree.Name) []Candidate {
 	var found []Candidate
 	for _, c := range open {
 		if c.Name == name {
@@ -260,26 +221,18 @@ func byName(open []Candidate, name worktree.Name) []Candidate {
 	return found
 }
 
-// answered stamps a candidate with the resolver that answered for it: the name,
-// the mark a screen draws it with, and the resolver itself.
-func answered(r Resolver, c Candidate) Candidate {
-	c.Source, c.by, c.Icon = r.Name(), r, r.Icon()
+func answeredBy(r Resolver, c Candidate) Candidate {
+	c.Source, c.resolver, c.Icon = r.Name(), r, r.Icon()
 	return c
 }
 
-// errUnanswered means the chain ran out with the identifier unrecognised, which
-// is a name to add rather than a place to reach.
 var errUnanswered = errors.New("nothing answers for")
 
-// Chain is what an identifier is put to, in the order they are asked: the
-// integrations the settings named, then the core's own.
 func (e Env) Chain() []Resolver {
 	return append(slices.Clone(e.Integrations.Resolvers), e.gitAlone())
 }
 
-// identify puts what the core is holding to the chain: the first resolver to
-// answer for it owns it, and one that does not recognise it passes it on.
-func (e Env) identify(id worktree.ID, o worktree.Open) (Resolver, worktree.Place, error) {
+func (e Env) firstToIdentify(id worktree.ID, o worktree.Open) (Resolver, worktree.Place, error) {
 	for _, r := range e.Chain() {
 		p, err := r.Identify(id, o)
 		if errors.Is(err, worktree.ErrUnknown) {
@@ -290,81 +243,71 @@ func (e Env) identify(id worktree.ID, o worktree.Open) (Resolver, worktree.Place
 		}
 		return r, p, nil
 	}
-	// Nothing recognising a worktree is the listing failing, not a name to add.
 	if o.None() {
 		return nil, worktree.Place{}, errUnanswered
 	}
 	return nil, worktree.Place{}, fmt.Errorf("nothing answers for the worktree at %s", o.Path)
 }
 
-// Add is the place a worktree is about to be made for: what an integration
-// answers for the identifier with, else a name of the user's own. A place that
-// already has a worktree is refused.
-func (e Env) Add(id worktree.ID) (Candidate, error) {
+// CandidateToAdd takes an identifier nothing answers for as a name of the user's own.
+func (e Env) CandidateToAdd(id worktree.ID) (Candidate, error) {
 	open, err := e.Worktrees()
 	if err != nil {
 		return Candidate{}, err
 	}
-	c, err := e.place(id, open)
+	c, err := e.candidateFor(id, open)
 	if errors.Is(err, errUnanswered) {
-		return e.invent(worktree.Name(id))
+		return e.gitAloneCandidate(worktree.Name(id))
 	}
 	if err != nil {
 		return Candidate{}, err
 	}
-	if c.Open {
-		return Candidate{}, taken(c.Name)
+	if c.HasWorktree {
+		return Candidate{}, alreadyHasWorktreeError(c.Name)
 	}
 	return c, nil
 }
 
-// invent is the place a name of the user's own makes: no ticket and no pull
-// request behind it, on a branch spelled exactly as the name is.
-func (e Env) invent(name worktree.Name) (Candidate, error) {
+func (e Env) gitAloneCandidate(name worktree.Name) (Candidate, error) {
 	if err := checkName(name); err != nil {
 		return Candidate{}, err
 	}
 	by := e.gitAlone()
-	return answered(by, Candidate{Place: by.place(name)}), nil
+	return answeredBy(by, Candidate{Place: by.placeNamed(name)}), nil
 }
 
-// Own is the place a name of the user's own makes, no identifier resolved and no
-// tracker or forge asked. A name git already lists a worktree under is refused.
-func (e Env) Own(name worktree.Name) (Candidate, error) {
-	open, err := e.Branches()
+// CandidateOfOwnName asks git alone, never an integration.
+func (e Env) CandidateOfOwnName(name worktree.Name) (Candidate, error) {
+	open, err := e.WorktreeNames()
 	if err != nil {
 		return Candidate{}, err
 	}
 	if slices.Contains(open, name) {
-		return Candidate{}, taken(name)
+		return Candidate{}, alreadyHasWorktreeError(name)
 	}
-	return e.invent(name)
+	return e.gitAloneCandidate(name)
 }
 
-// taken is what a name a worktree is already open under is refused with.
-func taken(name worktree.Name) error {
+func alreadyHasWorktreeError(name worktree.Name) error {
 	return fmt.Errorf("%s already has a worktree; enter it with work switch %s", name, name)
 }
 
-// Switchable is why a candidate cannot be entered: it has no worktree open.
-func (e Env) Switchable(c Candidate) error {
-	if c.Open {
+func (e Env) CheckSwitchable(c Candidate) error {
+	if c.HasWorktree {
 		return nil
 	}
 	return fmt.Errorf("%s has no worktree open; work add %s makes one", c.Name, c.Name)
 }
 
-// Worktrees is every worktree the repository has with a working tree to reach,
-// the repository's own at their head, each under the place the first resolver to
-// answer for it says it stands for.
+// Worktrees lists the main worktree first, and leaves out a bare repository's own row.
 func (e Env) Worktrees() ([]Candidate, error) {
-	list, err := e.listing()
+	list, err := e.worktreesWithWorkingTree()
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Candidate, 0, len(list))
 	for _, w := range list {
-		c, err := e.adopt(w)
+		c, err := e.candidateOfWorktree(w)
 		if err != nil {
 			return nil, err
 		}
@@ -373,30 +316,24 @@ func (e Env) Worktrees() ([]Candidate, error) {
 	return out, nil
 }
 
-// Enterable is what entering offers: every worktree open but the one the shell
-// already stands in.
+// Enterable leaves out the worktree the shell stands in.
 func (e Env) Enterable() ([]Candidate, error) {
 	open, err := e.Worktrees()
 	if err != nil {
 		return nil, err
 	}
-	return lessStoodIn(open, e.stoodIn(open)), nil
+	return withoutWorktreeAt(open, e.innermostStoodIn(open)), nil
 }
 
-// Removable is what removing and moving offer: every worktree open that
-// [Env.actionable] does not refuse, so the listing and the refusal are one rule.
 func (e Env) Removable() ([]Candidate, error) {
 	open, err := e.Worktrees()
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(open, func(c Candidate) bool { return e.actionable(c, "remove") != nil }), nil
+	return slices.DeleteFunc(open, func(c Candidate) bool { return e.checkActionable(c, "remove") != nil }), nil
 }
 
-// listing is the worktrees git reports, less the row a bare repository lists for
-// itself, and none at all where there is no repository for git to report on.
-func (e Env) listing() ([]git.Worktree, error) {
-	// internal/cli hands back a zero Env beside the refusal unreadable settings carry.
+func (e Env) worktreesWithWorkingTree() ([]git.Worktree, error) {
 	if e.Repo == "" {
 		return nil, nil
 	}
@@ -407,11 +344,9 @@ func (e Env) listing() ([]git.Worktree, error) {
 	return slices.DeleteFunc(list, func(w git.Worktree) bool { return w.Bare }), nil
 }
 
-// Branches is what the repository's worktrees have checked out, the main
-// worktree's first: a detached one under its directory. It asks git and nothing
-// else, so a listing costs no tracker and no forge.
-func (e Env) Branches() ([]worktree.Name, error) {
-	list, err := e.listing()
+// WorktreeNames asks git alone, never an integration.
+func (e Env) WorktreeNames() ([]worktree.Name, error) {
+	list, err := e.worktreesWithWorkingTree()
 	if err != nil {
 		return nil, err
 	}
@@ -422,149 +357,123 @@ func (e Env) Branches() ([]worktree.Name, error) {
 	return out, nil
 }
 
-// adopt is the place an open worktree stands for, from the first resolver that
-// answers for it.
-func (e Env) adopt(w git.Worktree) (Candidate, error) {
-	r, p, err := e.identify("", worktree.Open{Path: w.Path, Branch: w.Branch})
+func (e Env) candidateOfWorktree(w git.Worktree) (Candidate, error) {
+	r, p, err := e.firstToIdentify("", worktree.Open{Path: w.Path, Branch: w.Branch})
 	if err != nil {
 		return Candidate{}, err
 	}
-	return answered(r, opened(Candidate{Place: p}, w)), nil
+	return answeredBy(r, withWorktree(Candidate{Place: p}, w)), nil
 }
 
-// locate is the worktree a resolved place already has: the resolver that named
-// the place, asked of each open worktree whether it is that place's.
-func (e Env) locate(r Resolver, p worktree.Place, open []Candidate) (Candidate, error) {
+func (e Env) withItsWorktree(r Resolver, p worktree.Place, open []Candidate) (Candidate, error) {
 	var found []Candidate
 	for _, c := range open {
 		o := worktree.Open{Path: c.path, Branch: c.branch}
-		its, err := r.Identify(p.ID, o)
+		placeOnWorktree, err := r.Identify(p.ID, o)
 		if errors.Is(err, worktree.ErrUnknown) {
 			continue
 		}
 		if err != nil {
 			return Candidate{}, err
 		}
-		// The place as the resolver describes it on that worktree, which knows the
-		// branch it found the place by rather than the one it would render today.
 		at := c
-		at.Place = its
-		found = append(found, answered(r, at))
+		at.Place = placeOnWorktree
+		found = append(found, answeredBy(r, at))
 	}
 	if len(found) == 0 {
-		return answered(r, Candidate{Place: p}), nil
+		return answeredBy(r, Candidate{Place: p}), nil
 	}
-	return preferred(found), nil
+	return preferAttachedThenShortestBranch(found), nil
 }
 
-// preferred settles several worktrees answering for one place: a branch takes it
-// from a detached worktree, which goes by its directory rather than by an
-// address of its own, then the shortest branch, its spelling breaking a tie,
-// never git's listing order.
-func preferred(found []Candidate) Candidate {
+func preferAttachedThenShortestBranch(found []Candidate) Candidate {
 	return slices.MinFunc(found, func(a, b Candidate) int {
 		return cmp.Or(
-			cmp.Compare(detached(a), detached(b)),
+			cmp.Compare(orderDetachedLast(a), orderDetachedLast(b)),
 			cmp.Compare(len(a.branch), len(b.branch)),
 			cmp.Compare(a.branch, b.branch),
 		)
 	})
 }
 
-// detached orders a worktree with no branch behind every worktree that has one.
-func detached(c Candidate) int {
+func orderDetachedLast(c Candidate) int {
 	if c.branch == "" {
 		return 1
 	}
 	return 0
 }
 
-// Candidates lists what the repository offers to work on: every worktree
-// [Env.Enterable] offers, then what each resolver offers that has none. A
-// resolver that will not answer costs its own rows, never the worktrees, and its
-// refusal comes back beside them for the front end to say.
-func (e Env) Candidates() ([]Candidate, []error, error) {
+// Candidates lists every other row where a resolver refuses to offer its own, and
+// hands the refusals back beside them.
+func (e Env) Candidates() (_ []Candidate, refusals []error, _ error) {
 	chain := e.Chain()
 	var (
 		open    []Candidate
 		err     error
-		offers  = make([]offered, len(chain))
+		offers  = make([]offersOf, len(chain))
 		refused = make([]error, len(chain))
 	)
-	// No resolver reads another's answer.
 	var wg sync.WaitGroup
 	wg.Go(func() { open, err = e.Worktrees() })
 	for i, r := range chain {
-		offers[i].by = r
+		offers[i].resolver = r
 		wg.Go(func() { offers[i].places, refused[i] = r.Offer() })
 	}
 	wg.Wait()
 	if err != nil {
 		return nil, nil, err
 	}
-	// Dropped after the merge, or a resolver offering the place the shell stands in
-	// puts it back as a row with no worktree.
-	out := lessStoodIn(openWithOffers(open, offers), e.stoodIn(open))
+	// After the merge, or a resolver's offer would put the place stood in back.
+	out := withoutWorktreeAt(openThenUnopenedOffers(open, offers), e.innermostStoodIn(open))
 	return out, slices.DeleteFunc(refused, func(err error) bool { return err == nil }), nil
 }
 
-// offered is what one resolver has to offer, beside the resolver itself.
-type offered struct {
-	by     Resolver
-	places []worktree.Place
+type offersOf struct {
+	resolver Resolver
+	places   []worktree.Place
 }
 
-// openWithOffers is the worktrees open with each resolver's offers behind them,
-// keyed on the name, which is what a place of any source is retyped as.
-func openWithOffers(open []Candidate, offers []offered) []Candidate {
+func openThenUnopenedOffers(open []Candidate, offers []offersOf) []Candidate {
 	out := slices.Clone(open)
-	seen := make(map[worktree.Name]int, len(out))
+	rowNamed := make(map[worktree.Name]int, len(out))
 	for i, c := range out {
-		seen[c.Name] = i
+		rowNamed[c.Name] = i
 	}
 	for _, o := range offers {
 		for _, p := range o.places {
-			if at, already := seen[p.Name]; already {
-				// A resolver that read a branch alone may have no title; its own offer
-				// completes one. Another's is another place spelled alike.
-				if out[at].Source == o.by.Name() && out[at].Label == "" {
+			if at, already := rowNamed[p.Name]; already {
+				ownOffer := out[at].Source == o.resolver.Name()
+				untitled := out[at].Label == ""
+				if ownOffer && untitled {
 					out[at].Label = p.Label
 				}
 				continue
 			}
-			// An offer the core could not make a directory for could be shown but never
-			// retyped.
-			if checkName(p.Name) != nil {
+			if !Nameable(p.Name) {
 				continue
 			}
-			seen[p.Name] = len(out)
-			out = append(out, answered(o.by, Candidate{Place: p}))
+			rowNamed[p.Name] = len(out)
+			out = append(out, answeredBy(o.resolver, Candidate{Place: p}))
 		}
 	}
 	return out
 }
 
-// Addable is what a worktree can be made for: the places the resolvers offer
-// that have none yet.
-func (e Env) Addable() ([]Candidate, []error, error) {
+func (e Env) Addable() (_ []Candidate, refusals []error, _ error) {
 	list, refused, err := e.Candidates()
 	if err != nil {
 		return nil, nil, err
 	}
-	return slices.DeleteFunc(list, func(c Candidate) bool { return c.Open }), refused, nil
+	return slices.DeleteFunc(list, func(c Candidate) bool { return c.HasWorktree }), refused, nil
 }
 
-// dir is where this repository's worktrees go.
-func (e Env) dir() worktree.Path { return worktree.Path(e.Config.Worktree.Dir(e.Repo)) }
+func (e Env) worktreesDir() worktree.Path { return worktree.Path(e.Config.Worktree.Dir(e.Repo)) }
 
-// path is where a worktree for a place would be created.
-func (e Env) path(name worktree.Name) worktree.Path {
-	return worktree.Path(filepath.Join(string(e.dir()), string(name)))
+func (e Env) newWorktreePath(name worktree.Name) worktree.Path {
+	return worktree.Path(filepath.Join(string(e.worktreesDir()), string(name)))
 }
 
-// values are what a command for this worktree renders with: the place the core
-// holds, then the subject the resolver that answered spells out.
-func (e Env) values(t worktree.Tree) worktree.Values {
+func (e Env) templateValues(t worktree.Tree) worktree.Values {
 	vals := worktree.Values{
 		worktree.SourceValue: string(t.Source),
 		worktree.IDValue:     string(t.ID),

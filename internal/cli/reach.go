@@ -9,9 +9,8 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// go is what the bare form is a shortcut for.
-func goCommand(verb offering[opens]) *cobra.Command {
-	return opening(&cobra.Command{
+func goCommand(verb verbWithListing[openVerb]) *cobra.Command {
+	return openingCommand(&cobra.Command{
 		Use:   "go [<name>|<id>|<pr>|<url>]",
 		Short: "Reach the worktree an identifier names, creating it if there is none",
 		Long: `Reach the worktree an identifier names, creating it if there is none. An
@@ -30,13 +29,10 @@ work <identifier> is work go <identifier>: work go add reaches the worktree add.
 	}, verb)
 }
 
-// reach resolves the target and asks work to bring its worktree into being, and
-// is the one verb whose refusal names add.
 func reach(env work.Env, l listing, target string) (worktree.Handoff, error) {
-	c, err := targeted(env, l, target, env.Resolve)
-	// A spelling work itself would refuse is advice that goes nowhere; one git
-	// refuses git says so, on the run that offers it.
-	if work.Unanswered(err) && work.Nameable(worktree.Name(target)) {
+	c, err := resolveOrPick(env, l, target, env.Resolve)
+	addWouldTakeIt := work.IsUnanswered(err) && work.Nameable(worktree.Name(target))
+	if addWouldTakeIt {
 		return worktree.Handoff{}, fmt.Errorf("%w; work add %s makes a worktree of it", err, target)
 	}
 	if err != nil {

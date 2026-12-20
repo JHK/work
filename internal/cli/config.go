@@ -13,8 +13,6 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// configCommand is the verb that answers for the settings. It runs nothing
-// itself: what it carries is dump and edit.
 func configCommand(dumping func(out io.Writer) error, editing func(out io.Writer) error) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
@@ -22,8 +20,7 @@ func configCommand(dumping func(out io.Writer) error, editing func(out io.Writer
 		Long: `Answer for the settings work reads: your own file, over the compiled-in
 defaults.`,
 		Args: cobra.NoArgs,
-		// Cobra answers a verb of its own with the help before it ever weighs the
-		// arguments, so the sub-verb is asked for here and a typo of one is refused.
+		// Without a RunE, cobra answers a mistyped sub-verb with the help and no refusal.
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -49,9 +46,9 @@ The settings are the same wherever the shell stands, so this verb runs anywhere.
 	}
 }
 
-func (v verbs) dumping(out io.Writer) error {
-	if v.refusal != nil {
-		return v.refusal
+func (v verbs) dumpSettings(out io.Writer) error {
+	if v.settingsRefusal != nil {
+		return v.settingsRefusal
 	}
 	_, err := io.WriteString(out, v.cfg.Dump())
 	return err
@@ -75,10 +72,8 @@ anything is created.`,
 	}
 }
 
-// edit opens the settings file in an editor, $VISUAL else $EDITOR, creating the
-// file and its directory. Every refusal comes first. It asks git nothing.
-func edit(stdout io.Writer) error {
-	editor, err := namedEditor()
+func editSettings(stdout io.Writer) error {
+	editor, err := editorFromEnvironment()
 	if err != nil {
 		return err
 	}
@@ -89,11 +84,10 @@ func edit(stdout io.Writer) error {
 	if err := ensureSettingsFile(path); err != nil {
 		return err
 	}
-	return hand(worktree.Handoff{Dir: worktree.Path(filepath.Dir(path)), Run: append(editor, path)}, stdout)
+	return handOff(worktree.Handoff{Dir: worktree.Path(filepath.Dir(path)), Run: append(editor, path)}, stdout)
 }
 
-// namedEditor is the editor the environment names, with the flags it carries.
-func namedEditor() ([]string, error) {
+func editorFromEnvironment() ([]string, error) {
 	editor := strings.Fields(os.Getenv("VISUAL"))
 	if len(editor) == 0 {
 		editor = strings.Fields(os.Getenv("EDITOR"))
@@ -104,7 +98,6 @@ func namedEditor() ([]string, error) {
 	return editor, nil
 }
 
-// ensureSettingsFile brings an empty settings file into being.
 func ensureSettingsFile(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err

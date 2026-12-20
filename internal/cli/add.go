@@ -7,9 +7,8 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// A tab press after add offers the places with no worktree yet.
-func addCommand(verb offering[opens]) *cobra.Command {
-	return opening(&cobra.Command{
+func addCommand(verb verbWithListing[openVerb]) *cobra.Command {
+	return openingCommand(&cobra.Command{
 		Use:   "add [<name>|<id>|<pr>|<url>]",
 		Short: "Create the worktree an identifier names and open it",
 		Long: `Create the worktree an identifier names, forked from the checkout you are
@@ -29,9 +28,8 @@ nothing to run for it.`,
 	}, verb)
 }
 
-// add makes the worktree the identifier asks for and says what it opens on.
 func add(env work.Env, l listing, target string) (worktree.Handoff, error) {
-	c, err := targeted(env, l, target, env.Add)
+	c, err := resolveOrPick(env, l, target, env.CandidateToAdd)
 	if err != nil {
 		return worktree.Handoff{}, err
 	}

@@ -15,9 +15,8 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// A tab press after switch offers what its picker offers.
-func switchCommand(verb offering[opens]) *cobra.Command {
-	return opening(&cobra.Command{
+func switchCommand(verb verbWithListing[openVerb]) *cobra.Command {
+	return openingCommand(&cobra.Command{
 		Use:   "switch [<name>|<id>|<pr>|<url>]",
 		Short: "Enter the worktree an identifier names",
 		Long: `Enter the worktree an identifier names. An identifier is a worktree name, a
@@ -31,14 +30,12 @@ The worktree is handed back: your shell stands in it.`,
 	}, verb)
 }
 
-// enter is the worktree an identifier already has, and a refusal where it has
-// none.
 func enter(env work.Env, l listing, target string) (worktree.Handoff, error) {
-	c, err := targeted(env, l, target, env.Resolve)
+	c, err := resolveOrPick(env, l, target, env.Resolve)
 	if err != nil {
 		return worktree.Handoff{}, err
 	}
-	if err := env.Switchable(c); err != nil {
+	if err := env.CheckSwitchable(c); err != nil {
 		return worktree.Handoff{}, err
 	}
 	return env.Enter(c, work.Options{})
@@ -46,38 +43,33 @@ func enter(env work.Env, l listing, target string) (worktree.Handoff, error) {
 
 const shellIntegrationAdvice = "the shell integration is not sourced, so your shell stays where it is; see work init --help"
 
-// hand ends the invocation: the worktree goes back to the shell, or the command
-// takes the terminal.
-func hand(h worktree.Handoff, stdout io.Writer) error {
+func handOff(h worktree.Handoff, stdout io.Writer) error {
 	if h.Directory() {
-		return answer(h.Dir, stdout)
+		return answerWorktree(h.Dir, stdout)
 	}
-	// Dropped before the exec, so nothing the terminal goes to, and nothing it
-	// starts in turn, answers into the shim that called this invocation.
-	if err := shim.Forget(); err != nil {
+	// A work run inside the command would answer into the file this shell waits on.
+	if err := shim.UnsetCDFile(); err != nil {
 		return err
 	}
 	return takeTerminal(h)
 }
 
-// answer hands the worktree back, with one warning naming work init where a
-// terminal rather than the shell function is reading the path.
-func answer(dir worktree.Path, stdout io.Writer) error {
+func answerWorktree(dir worktree.Path, stdout io.Writer) error {
 	shellRead, err := shim.Answer(string(dir), stdout)
 	if err != nil {
 		return err
 	}
-	if !shellRead && isTerminal(stdout) {
+	personReadsThePath := !shellRead && isTerminal(stdout)
+	if personReadsThePath {
 		slog.Warn(shellIntegrationAdvice)
 	}
 	return nil
 }
 
-// takeTerminal replaces work with the command, run inside the worktree. It
-// returns only on failure.
+// takeTerminal returns only on failure.
 func takeTerminal(h worktree.Handoff) error {
 	slog.Info(run.CommandLine(h.Run[0], h.Run[1:]...))
-	// Resolved before the chdir, so a failure leaves the process where it started.
+	// Ahead of the chdir, so a failure leaves the process where it started.
 	bin, err := exec.LookPath(h.Run[0])
 	if err != nil {
 		return err

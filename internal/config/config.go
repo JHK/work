@@ -1,6 +1,3 @@
-// Package config reads the settings behind the choices work makes on a user's
-// behalf: the user's file, over the compiled-in defaults. It also names that
-// file, whether or not it is there.
 package config
 
 import (
@@ -16,8 +13,6 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Config is every setting work reads: the integrations switched on, then one
-// field per table.
 type Config struct {
 	Integrations []worktree.IntegrationName
 	Worktree     Worktree
@@ -32,10 +27,8 @@ const (
 	beadsBranchKey = "beads.branch"
 )
 
-var defaultBeads = Beads{BranchPattern: must("pattern", defaultTicket, parsePattern, (*Pattern).compileMatcher)}
+var defaultBeads = Beads{BranchPattern: mustBeValidDefault("pattern", defaultTicket, parsePattern, (*Pattern).compileMatcher)}
 
-// Default is what an unset key falls back to. The integrations list is left
-// empty, which is every integration off.
 func Default() Config {
 	return Config{
 		Worktree: defaultWorktree,
@@ -44,25 +37,22 @@ func Default() Config {
 	}
 }
 
-// Load reads the file over the defaults, key by key. A file that is not there is
-// no error; one that cannot be read, names a key work does not know, or carries
-// an unusable value, is.
+// Load answers with the defaults where the settings file is not there.
 func Load() (Config, error) {
 	c := Default()
 	path := UserFile()
 	if path != "" {
-		if err := decode(path, &c); err != nil {
+		if err := decodeOver(path, &c); err != nil {
 			return Config{}, err
 		}
 	}
-	if key, err := c.validate(); err != nil {
+	if key, err := c.validateAndResolve(); err != nil {
 		return Config{}, fmt.Errorf("%s: %s: %w", path, key, err)
 	}
 	return c, nil
 }
 
-// UserFile is the settings file, named whether or not it is there. A machine
-// with nowhere to keep it has none, and answers with the empty path.
+// UserFile need not exist, and is empty on a machine with nowhere to keep one.
 func UserFile() string {
 	// Not os.UserConfigDir, which reads XDG_CONFIG_HOME on Unix alone.
 	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
@@ -75,9 +65,7 @@ func UserFile() string {
 	return filepath.Join(home, ".config", "work", "config.toml")
 }
 
-// decode reads the file over what the defaults left, leaving every key the file
-// does not name alone.
-func decode(path string, c *Config) error {
+func decodeOver(path string, c *Config) error {
 	md, err := toml.DecodeFile(path, c)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -85,12 +73,10 @@ func decode(path string, c *Config) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	// A key nothing decoded is a typo of one that would have, not a value to drop.
 	if undecoded := md.Undecoded(); len(undecoded) > 0 {
 		return fmt.Errorf("%s: unknown setting %s", path, undecoded[0])
 	}
-	// toml matches a key to a field case-insensitively, so two spellings of one
-	// key would race to set it. Only the documented spelling is that key.
+	// toml matches a key to its field in any case, so two spellings would race to set it.
 	for _, key := range md.Keys() {
 		if name := key.String(); name != strings.ToLower(name) {
 			return fmt.Errorf("%s: unknown setting %s", path, name)
@@ -99,13 +85,11 @@ func decode(path string, c *Config) error {
 	return nil
 }
 
-// validate names the key work cannot use the value of, and why. It also
-// compiles the matcher of the tracker's pattern.
-func (c *Config) validate() (string, error) {
+func (c *Config) validateAndResolve() (atFault string, _ error) {
 	if err := c.validateIntegrations(); err != nil {
 		return integrationsKey, err
 	}
-	c.Integrations = c.switchedOn()
+	c.Integrations = c.switchedOnInKnownOrder()
 	if err := c.Beads.BranchPattern.compileMatcher(); err != nil {
 		return beadsBranchKey, err
 	}

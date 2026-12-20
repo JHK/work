@@ -9,9 +9,7 @@ import (
 	"github.com/JHK/work-cli/internal/work"
 )
 
-// remove carries --force and nothing else. A tab press after it offers what its
-// picker offers.
-func removeCommand(verb offering[removes]) *cobra.Command {
+func removeCommand(verb verbWithListing[removeVerb]) *cobra.Command {
 	var force bool
 
 	cmd := &cobra.Command{
@@ -27,11 +25,11 @@ standing in and the main worktree. That form needs fzf.`,
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: suggest(verb.list),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := verb.run(force, arg(args, 0))
+			d, err := verb.run(force, argOrEmpty(args, 0))
 			if err != nil {
 				return err
 			}
-			return removed(cmd.OutOrStdout(), d)
+			return printDeletion(cmd.OutOrStdout(), d)
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "take an unclean worktree")
@@ -39,18 +37,15 @@ standing in and the main worktree. That form needs fzf.`,
 	return cmd
 }
 
-// remove returns what went. It hands over to nothing: the invocation does its
-// work and exits.
 func remove(env work.Env, l listing, force bool, target string) (work.Deletion, error) {
-	c, err := targeted(env, l, target, env.Resolve)
+	c, err := resolveOrPick(env, l, target, env.Resolve)
 	if err != nil {
 		return work.Deletion{}, err
 	}
 	return env.Delete(c, force)
 }
 
-// removed prints what went: the worktree, and the branch where it had one.
-func removed(out io.Writer, d work.Deletion) error {
+func printDeletion(out io.Writer, d work.Deletion) error {
 	said := fmt.Sprintln("removed worktree", d.Path)
 	if d.Branch != "" {
 		said += fmt.Sprintln("deleted branch", d.Branch)

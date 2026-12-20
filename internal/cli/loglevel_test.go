@@ -11,20 +11,16 @@ import (
 	"github.com/JHK/work-cli/internal/testenv"
 )
 
-// picking stands a shell in a repository where one run says something at every
-// level, the settings among what it reads.
-func picking(t *testing.T) *session {
+func speakingAtEveryLevel(t *testing.T) *session {
 	t.Helper()
 	s := repository(t, testenv.Stub{Name: "fzf", Says: "0\tscratch\n"},
 		testenv.Stub{Name: "bd", Replies: []testenv.Reply{{To: []string{"list"}, Says: "[]"}}})
-	s.settings(integrationsOn("beads"))
-	s.opened("scratch")
+	s.writeSettings(integrationsOn("beads"))
+	s.addWorktree("scratch")
 	return s
 }
 
-// under is the values the run said that message under, and nothing where it
-// never said it.
-func (r result) under(message string) map[string]string {
+func (r result) valuesSaidUnder(message string) map[string]string {
 	for _, one := range r.records {
 		if one.Message == message {
 			return one.Values
@@ -33,9 +29,6 @@ func (r result) under(message string) map[string]string {
 	return nil
 }
 
-// What each level lets a reader see: what refused a run and what an integration
-// came back short of always, what it reached for at info, what it read at
-// debug.
 func TestTheLogLevelLetsThrough(t *testing.T) {
 	tests := []struct {
 		name string
@@ -49,18 +42,17 @@ func TestTheLogLevelLetsThrough(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := picking(t)
+			s := speakingAtEveryLevel(t)
 
 			r := s.run(slices.Concat(tt.flag, []string{"go"})...)
 
-			r.came(t, result{Answered: s.at("scratch"), Asked: []string{listed, vetted, putUp}}, saidApart, atOnce)
-			testenv.Equal(t, tt.want, r.levels(), "the levels a reader was given")
+			r.came(t, result{Answered: s.worktreePath("scratch"), Asked: []string{askedForEveryTicket, askedForReadyTickets, pickerPutUp}}, ignoringWhatWasSaid, askedInAnyOrder)
+			testenv.Equal(t, tt.want, r.distinctLevelsLeastFirst(), "the levels a reader was given")
 		})
 	}
 }
 
-// levels is the distinct levels a run said at, least first.
-func (r result) levels() []slog.Level {
+func (r result) distinctLevelsLeastFirst() []slog.Level {
 	var out []slog.Level
 	for _, one := range r.records {
 		if !slices.Contains(out, one.Level) {
@@ -71,26 +63,22 @@ func (r result) levels() []slog.Level {
 	return out
 }
 
-// info is a line per external command work spawned, in the order they ran, each
-// naming the tool and the arguments work put to it, the tool itself unchanged.
 func TestInfoSaysEveryCommandWorkSpawned(t *testing.T) {
 	s := repository(t, testenv.Stub{Name: "bd", Says: "[]"})
-	s.settings(integrationsOn("beads"))
-	wt := s.at("scratch")
+	s.writeSettings(integrationsOn("beads"))
+	wt := s.worktreePath("scratch")
 
 	r := s.run("--log-level", "info", "add", "scratch")
 
-	r.came(t, result{Answered: wt, Asked: []string{listed}}, saidApart)
-	// The tools in the order they ran, a run of one counted once: how many questions
-	// work puts to git is internal/git's business, not the flag's.
-	testenv.Equal(t, []string{"git", "bd", "git"}, slices.Compact(tools(r.Informed)),
+	r.came(t, result{Answered: wt, Asked: []string{askedForEveryTicket}}, ignoringWhatWasSaid)
+	repeatsCollapsed := slices.Compact(toolNames(r.Informed))
+	testenv.Equal(t, []string{"git", "bd", "git"}, repeatsCollapsed,
 		"the tools work spawned, in the order it reached them")
-	require.Contains(t, r.Informed, listed, "the tracker work reached for")
+	require.Contains(t, r.Informed, askedForEveryTicket, "the tracker work reached for")
 	require.Contains(t, r.Informed, "git worktree add -q "+wt+" -b scratch", "the worktree work made")
 }
 
-// tools is the tool each line named, which is its first word.
-func tools(said []string) []string {
+func toolNames(said []string) []string {
 	out := make([]string, 0, len(said))
 	for _, line := range said {
 		bin, _, _ := strings.Cut(line, " ")
@@ -99,12 +87,9 @@ func tools(said []string) []string {
 	return out
 }
 
-// defaultDirSetting is the compiled-in worktree.directory as a settings file
-// spells it, which no case may derive from the code.
+// Spelled out, so no case derives it from the code.
 const defaultDirSetting = "{{.Repo}}/.worktrees"
 
-// What a reader would otherwise guess at rides the debug record as values rather
-// than being written into its sentence, spelled as work config dump spells them.
 func TestDebugNamesWhatWorkRead(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -115,25 +100,23 @@ func TestDebugNamesWhatWorkRead(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := picking(t)
+			s := speakingAtEveryLevel(t)
 
 			r := tt.typed(s, "--log-level=debug", "go")
 
-			require.Equal(t, s.Repo, r.under("work opened a repository")["repository"], "debug named no repository")
-			force := r.under("the settings in force")
+			require.Equal(t, s.Repo, r.valuesSaidUnder("work opened a repository")["repository"], "debug named no repository")
+			force := r.valuesSaidUnder("the settings in force")
 			require.Equal(t, defaultDirSetting, force["worktree.directory"], "debug named no worktree directory")
 			require.Equal(t, `["beads"]`, force["integrations"], "debug named no tracker in force")
 		})
 	}
 }
 
-// A level work does not spell is refused rather than read as the nearest one,
-// and the run it was typed on does not happen.
 func TestALevelWorkDoesNotSpellIsRefused(t *testing.T) {
-	// --help and --version are answered before any verb runs, and refuse it too.
+	// Cobra answers --help and --version before any verb runs.
 	for _, alongside := range [][]string{{"add", "scratch"}, {"--help"}, {"--version"}} {
 		t.Run(strings.Join(alongside, " "), func(t *testing.T) {
-			s := picking(t)
+			s := speakingAtEveryLevel(t)
 
 			r := s.run(slices.Concat([]string{"--log-level=shouty"}, alongside)...)
 
@@ -142,8 +125,7 @@ func TestALevelWorkDoesNotSpellIsRefused(t *testing.T) {
 	}
 }
 
-// One letter that could name either the version or the level names neither: -v
-// and -l reach no flag, and the version keeps the spelling it always had.
+// R2 of docs/rules/command-grammar.md.
 func TestNeitherTheVersionNorTheLevelTakesAShorthand(t *testing.T) {
 	s := repository(t)
 
@@ -155,14 +137,12 @@ func TestNeitherTheVersionNorTheLevelTakesAShorthand(t *testing.T) {
 	s.run("--version").came(t, result{Out: versionLine})
 }
 
-// pflag names the values and the default, and no root flag runs past eighty
-// columns.
 func TestTheLogLevelReadsLikeTheRootFlagsBesideIt(t *testing.T) {
 	s := repository(t)
 
 	r := s.run("--help")
 
-	r.came(t, result{}, besides("Out"))
+	r.came(t, result{}, ignoring("Out"))
 	require.Regexp(t, `--log-level warn\|info\|debug\s+say what work reached for \(default warn\)`,
 		r.Out, "the line a reader is given for the flag")
 	for line := range strings.SplitSeq(r.Out, "\n") {
@@ -172,16 +152,14 @@ func TestTheLogLevelReadsLikeTheRootFlagsBesideIt(t *testing.T) {
 	}
 }
 
-// The command a worktree opens on is the last thing work reaches for, and work
-// replaces itself with it, so only a run watched from outside sees the line.
 func TestInfoNamesTheCommandTheWorktreeOpensOn(t *testing.T) {
-	// One nothing else in the run spawns, so only the handoff can have said it.
+	// Nothing else in the run spawns git --version.
 	s := tracking(t, []ticket{doable}, []ticket{doable}, []string{"claude"},
 		commandBlock("git", "--version"))
 
 	r := s.hands("--log-level", "info", "add", "bd-1")
 
-	r.came(t, result{Asked: worked("bd-1", s.at("bd-1"), "bd-1-do-a-thing")}, saidApart, besides("Out"))
+	r.came(t, result{Asked: askedToWorkFromScratch("bd-1", s.worktreePath("bd-1"), "bd-1-do-a-thing")}, ignoringWhatWasSaid, ignoring("Out"))
 	require.Equal(t, "git --version", r.Informed[len(r.Informed)-1],
 		"the command the terminal went to was not the last line on stderr")
 }

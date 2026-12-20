@@ -7,19 +7,14 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Deletion is what was taken away: the worktree, and the branch it had checked
-// out where it had one.
 type Deletion struct {
 	Path   worktree.Path
-	Branch worktree.Branch
+	Branch worktree.Branch // empty where the worktree was detached
 }
 
-// Delete removes a worktree and the branch it had checked out. No ticket is
-// touched, no tracker asked and no action run. A worktree carrying changes is
-// refused without force, and where the removal is not refused the branch goes
-// with it.
+// Delete deletes the branch too, whether or not its work has landed.
 func (e Env) Delete(c Candidate, force bool) (Deletion, error) {
-	if err := e.actionable(c, "remove"); err != nil {
+	if err := e.checkActionable(c, "remove"); err != nil {
 		return Deletion{}, err
 	}
 	if !force && git.Dirty(c.path) {
@@ -28,9 +23,9 @@ func (e Env) Delete(c Candidate, force bool) (Deletion, error) {
 	if err := git.RemoveWorktree(e.Repo, c.path, force); err != nil {
 		return Deletion{}, err
 	}
-	git.RemoveEmptyParents(c.path, e.dir())
+	git.RemoveEmptyParents(c.path, e.worktreesDir())
 	if c.branch != "" {
-		if err := git.DeleteBranch(e.Repo, c.branch); err != nil {
+		if err := git.ForceDeleteBranch(e.Repo, c.branch); err != nil {
 			return Deletion{}, fmt.Errorf("removed worktree %s, but %w", c.path, err)
 		}
 	}

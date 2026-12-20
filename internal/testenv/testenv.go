@@ -23,19 +23,16 @@ import (
 // and on a log that says nothing at all. A process reached under a stand-in's
 // name answers as that tool here and runs no test.
 func init() {
-	standIn()
+	exitIfStandIn()
 	slog.SetDefault(slog.New(slog.DiscardHandler))
-	// A child of a test binary stands where the case that spawned it left it.
-	if dir := os.Getenv(inherited); dir != "" {
+	if dir := os.Getenv(inheritedGroundEnv); dir != "" {
 		ground = dir
 		return
 	}
-	takeGround()
+	isolateOnNewGround()
 }
 
-// takeGround makes the settings home, the home directory and the git this
-// process's tests run against, and holds the process to them.
-func takeGround() {
+func isolateOnNewGround() {
 	set := func(k, v string) {
 		if err := os.Setenv(k, v); err != nil {
 			panic(err)
@@ -45,8 +42,8 @@ func takeGround() {
 	if err != nil {
 		panic(err)
 	}
-	ground, owned = dir, dir
-	set(inherited, dir)
+	ground, ownedGround = dir, dir
+	set(inheritedGroundEnv, dir)
 	settings := filepath.Join(dir, "settings")
 	if err := os.Mkdir(settings, 0o755); err != nil {
 		panic(err)
@@ -57,16 +54,14 @@ func takeGround() {
 		panic(err)
 	}
 	set("HOME", home)
-	// A shell that ran the tests from inside work named a file of its own in
-	// shim.CDFile, which a front end under test would answer into.
+	// shim.CDFileEnv: a shell that ran the tests through work named a file to answer into.
 	set("WORK_CD_FILE", "")
-	// The runner's own git config would otherwise decide what git does: gpgsign on
-	// an empty commit, showUntrackedFiles on whether a worktree can be removed.
+	// The runner's gpgsign and showUntrackedFiles would otherwise decide what git does.
 	set("GIT_CONFIG_GLOBAL", os.DevNull)
 	set("GIT_CONFIG_SYSTEM", os.DevNull)
-	// git translates its refusals, and a test reading one reads the English.
+	// git translates its refusals.
 	set("LC_ALL", "C")
-	// An identity, because a repository reading no config has none to commit under.
+	// Reading no config, git has no identity to commit under.
 	set("GIT_AUTHOR_NAME", "t")
 	set("GIT_AUTHOR_EMAIL", "t@t")
 	set("GIT_COMMITTER_NAME", "t")
@@ -78,24 +73,22 @@ func takeGround() {
 // which is what leaves nothing behind in the temporary directory.
 func Main(m *testing.M) {
 	defer func() {
-		if owned != "" {
-			_ = os.RemoveAll(owned)
+		if ownedGround != "" {
+			_ = os.RemoveAll(ownedGround)
 		}
 	}()
 	m.Run()
 }
 
-// inherited names the ground to a child of a test binary.
-const inherited = "WORK_TESTENV_GROUND"
+const inheritedGroundEnv = "WORK_TESTENV_GROUND"
 
-// ground is the directory this process holds what its tests have in common in,
-// and owned that same directory where this process is the one that made it.
-var ground, owned string
+var (
+	ground      string
+	ownedGround string // empty in a child, which must not remove the ground it inherited
+)
 
-// template is the repository [InitRepo] copies: one empty commit on main, built
-// once for the process. A repository this new names no path of its own, so a
-// copy of it stands wherever it is put.
-var template = sync.OnceValues(func() (string, error) {
+// A repository with no worktree names no path of its own, so a copy stands anywhere.
+var templateRepo = sync.OnceValues(func() (string, error) {
 	dir := filepath.Join(ground, "template")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		return "", err
@@ -105,8 +98,7 @@ var template = sync.OnceValues(func() (string, error) {
 			return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 		}
 	}
-	// The samples git seeds are most of what each copy would carry, and nothing
-	// runs them.
+	// git seeds sample hooks, most of what each copy would carry.
 	if err := os.RemoveAll(filepath.Join(dir, ".git", "hooks")); err != nil {
 		return "", err
 	}
@@ -134,7 +126,7 @@ func Settings(t *testing.T, body string) string {
 // InitRepo hands back a repository holding one empty commit on main.
 func InitRepo(t *testing.T) string {
 	t.Helper()
-	src, err := template()
+	src, err := templateRepo()
 	if err != nil {
 		t.Fatalf("testenv.InitRepo: %v", err)
 	}
@@ -145,9 +137,7 @@ func InitRepo(t *testing.T) string {
 	return dir
 }
 
-// absolute stops the test where the path a helper was handed is not absolute,
-// naming that helper.
-func absolute(t testing.TB, helper, path string) {
+func requireAbsolute(t testing.TB, helper, path string) {
 	t.Helper()
 	if !filepath.IsAbs(path) {
 		t.Fatalf("%s: %q is not an absolute path", helper, path)
@@ -159,7 +149,7 @@ func absolute(t testing.TB, helper, path string) {
 // absolute is refused.
 func Git(t testing.TB, dir string, args ...string) string {
 	t.Helper()
-	absolute(t, "testenv.Git", dir)
+	requireAbsolute(t, "testenv.Git", dir)
 	out, err := run.Output(dir, "git", args...)
 	if err != nil {
 		t.Fatalf("git %s: %v", strings.Join(args, " "), err)
@@ -184,7 +174,7 @@ func Terminal(t testing.TB) io.Writer {
 // path that is not absolute is refused.
 func Write(t testing.TB, path, body string) {
 	t.Helper()
-	absolute(t, "testenv.Write", path)
+	requireAbsolute(t, "testenv.Write", path)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}

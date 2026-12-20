@@ -10,15 +10,12 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Claude is the agent's table: the command it runs, read whether or not the
-// integrations list names the agent.
 type Claude struct {
 	CommandLine Command `toml:"command"`
 }
 
 const commandKey = "claude.command"
 
-// Command is the command a fresh worktree opens on.
 func (c Claude) Command() Command { return c.CommandLine.or(defaultClaude.CommandLine) }
 
 func (c Claude) validate() error { return c.Command().validate() }
@@ -34,18 +31,13 @@ claude
 {{end}}
 `
 
-var defaultClaude = Claude{CommandLine: must("command", defaultCommand, parseCommand, (*Command).validate)}
+var defaultClaude = Claude{CommandLine: mustBeValidDefault("command", defaultCommand, parseCommand, (*Command).validate)}
 
-// Command is a whole command line: one [text/template] rendered over
-// [worktree.ValueNames], then read a line at a time.
 type Command struct{ tmpl }
 
 var valueNames = worktree.ValueNames()
 
-// A name outside [worktree.ValueNames] fails the render rather than rendering
-// empty. Every one of them is supplied, [worktree.Unset] where nothing behind
-// the worktree has one.
-func knownValues(vals worktree.Values) map[string]any {
+func everyValueOrUnset(vals worktree.Values) map[string]any {
 	d := make(map[string]any, len(valueNames))
 	for _, name := range valueNames {
 		v, ok := vals[name]
@@ -67,17 +59,13 @@ func joined[T ~string](names []T, sep string) string {
 	return strings.Join(out, sep)
 }
 
-// mark is the shortest any real value is, so a command rendering with it renders
-// with anything.
-const mark = "x"
+const shortestNonEmptyValue = "x"
 
-// Crossing the sources and the labels in is what reaches an arm naming one,
-// which would otherwise render for the first time at the handoff.
-func probes() []map[string]any {
+func sampleValuesOfEverySource() []map[string]any {
 	sources := KnownSources()
-	labelSets := [][]string{{}, {mark}}
+	labelSets := [][]string{{}, {shortestNonEmptyValue}}
 	out := make([]map[string]any, 0, 2*len(labelSets)*len(sources))
-	for _, value := range []string{"", mark} {
+	for _, value := range []string{"", shortestNonEmptyValue} {
 		for _, labels := range labelSets {
 			for _, source := range sources {
 				d := everyValue(value)
@@ -98,8 +86,6 @@ func everyValue(value string) map[string]any {
 	return d
 }
 
-// UnmarshalTOML reads the block a settings file writes the command as. validate
-// judges the value later.
 func (c *Command) UnmarshalTOML(v any) error {
 	text, ok := v.(string)
 	if !ok {
@@ -110,15 +96,14 @@ func (c *Command) UnmarshalTOML(v any) error {
 	return err
 }
 
-// commandFuncs are the functions a command may call, named as sprig names them.
-var commandFuncs = template.FuncMap{"squote": shellQuote, "has": has}
+// Named as sprig names them.
+var commandFuncs = template.FuncMap{"squote": posixQuote, "has": has}
 
-// has reports whether the list holds the needle.
 func has(needle string, list []string) bool { return slices.Contains(list, needle) }
 
-// shellQuote is the value as one word of a POSIX shell. Single quotes hold every
-// other character, and a single quote closes them, escapes and reopens.
-func shellQuote(s string) string {
+// Nothing escapes inside a POSIX shell's single quotes, so a quote closes them,
+// escapes itself and reopens them.
+func posixQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
@@ -127,16 +112,14 @@ func parseCommand(text string) (Command, error) {
 	return Command{tmpl: t}, err
 }
 
-// validate renders the block over every value both set and unset, so one that
-// cannot render, or that names no command for any of them, is refused at load.
 func (c Command) validate() error {
 	namesCommand := false
-	for _, d := range probes() {
+	for _, d := range sampleValuesOfEverySource() {
 		out, err := c.execute(d)
 		if err != nil {
 			return fmt.Errorf("%w; the values here are %s", err, valueList)
 		}
-		namesCommand = namesCommand || len(arguments(out)) > 0
+		namesCommand = namesCommand || len(trimmedNonBlankLines(out)) > 0
 	}
 	if !namesCommand {
 		return errors.New("names no command to run")
@@ -144,7 +127,6 @@ func (c Command) validate() error {
 	return nil
 }
 
-// or is the command itself, or def where no file named one.
 func (c Command) or(def Command) Command {
 	if c.t == nil {
 		return def
@@ -152,18 +134,16 @@ func (c Command) or(def Command) Command {
 	return c
 }
 
-// Render is the block rendered over a worktree's values and cut into argv, empty
-// where the block rendered nothing.
+// Render is empty where the block renders nothing.
 func (c Command) Render(vals worktree.Values) ([]string, error) {
-	out, err := c.execute(knownValues(vals))
+	out, err := c.execute(everyValueOrUnset(vals))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", commandKey, err)
 	}
-	return arguments(out), nil
+	return trimmedNonBlankLines(out), nil
 }
 
-// arguments are the non-blank lines of a rendered block, one each, trimmed.
-func arguments(rendered string) []string {
+func trimmedNonBlankLines(rendered string) []string {
 	var argv []string
 	for line := range strings.SplitSeq(rendered, "\n") {
 		if line = strings.TrimSpace(line); line != "" {

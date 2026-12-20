@@ -1,5 +1,3 @@
-// Package wiring is the only place work's implementations are named: it turns a
-// repository's settings into the integrations the core asks at each seam.
 package wiring
 
 import (
@@ -12,34 +10,27 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// Wire names every implementation the settings asked for. An integration the list
-// leaves out is wired nowhere.
-func Wire(repo worktree.Repo, checkout worktree.Path, cfg config.Config) work.Integrations {
+func Wire(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) work.Integrations {
 	return work.Integrations{
-		Resolvers: resolving(repo, checkout, cfg),
-		Actions:   acting(repo, cfg),
+		Resolvers: resolversSwitchedOn(repo, forkFrom, cfg),
+		Actions:   actionsSwitchedOn(repo, cfg),
 	}
 }
 
-// resolving is the settings' integrations, in the order they are asked.
-func resolving(repo worktree.Repo, checkout worktree.Path, cfg config.Config) []work.Resolver {
+func resolversSwitchedOn(repo worktree.Repo, forkFrom worktree.Path, cfg config.Config) []work.Resolver {
 	var chain []work.Resolver
 
-	// A bare number is a pull request and every other name is a possible ticket id,
-	// so the forge is asked ahead of the tracker.
+	// The forge goes first: a bare number is a pull request, not a ticket id.
 	if cfg.On(config.GithubIntegration) {
 		chain = append(chain, github.New(repo))
 	}
 	if cfg.On(config.BeadsIntegration) {
-		chain = append(chain, beads.NewResolver(repo, checkout, cfg.Beads))
+		chain = append(chain, beads.NewResolver(repo, forkFrom, cfg.Beads))
 	}
 	return chain
 }
 
-// acting is what a worktree that exists is handed to, at both of an action's
-// moments. The tracker is one integration on both seams, so [resolving] counts
-// it, not this.
-func acting(repo worktree.Repo, cfg config.Config) []work.Action {
+func actionsSwitchedOn(repo worktree.Repo, cfg config.Config) []work.Action {
 	var run []work.Action
 
 	if cfg.On(config.BeadsIntegration) {

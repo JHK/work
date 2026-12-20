@@ -8,10 +8,9 @@ import (
 
 func TestMain(m *testing.M) { testenv.Main(m) }
 
-// No command reaches Merge. The first to set a name owns it, which keeps the
-// core's account of the worktree ahead of the resolver's.
+// No integration that ships supplies a name the core holds, so no command reaches the clash.
 func TestValuesMergeKeepsTheFirstAnswer(t *testing.T) {
-	// A value supplied empty is a value all the same.
+	// A name set to nothing is set all the same.
 	vals := Values{"Name": "bd-1", "Editor": ""}
 
 	vals.Merge(Values{"Name": "the resolver's", "Editor": "vi", "Shell": "fish"})

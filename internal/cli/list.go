@@ -9,8 +9,7 @@ import (
 	"github.com/JHK/work-cli/internal/worktree"
 )
 
-// listCommand asks git and no integration beyond it.
-func listCommand(branches func() ([]worktree.Name, error)) *cobra.Command {
+func listCommand(worktreeNames func() ([]worktree.Name, error)) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "Print the repository's open worktrees",
@@ -18,12 +17,12 @@ func listCommand(branches func() ([]worktree.Name, error)) *cobra.Command {
 out, or its directory where it has none.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			list, err := branches()
+			list, err := worktreeNames()
 			if err != nil {
 				return err
 			}
-			for _, branch := range list {
-				if _, err := fmt.Fprintln(cmd.OutOrStdout(), branch); err != nil {
+			for _, name := range list {
+				if _, err := fmt.Fprintln(cmd.OutOrStdout(), name); err != nil {
 					return err
 				}
 			}
@@ -32,6 +31,6 @@ out, or its directory where it has none.`,
 	}
 }
 
-func (v verbs) branches() ([]worktree.Name, error) {
-	return within(v, work.Env.Branches)
+func (v verbs) worktreeNames() ([]worktree.Name, error) {
+	return inRepository(v, work.Env.WorktreeNames)
 }

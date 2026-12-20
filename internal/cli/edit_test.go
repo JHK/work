@@ -9,13 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// settingsRelativePath is where the settings file sits under a settings home, as a user
-// spells it out and no case derives it from the code.
+// Spelled out, so no case derives it from the code.
 const settingsRelativePath = "work/config.toml"
 
-// editing stands a shell in a repository whose editors all stand in, in a
-// settings home of the case's own, and hands back where the file belongs.
-func editing(t *testing.T, editors ...string) (*session, string) {
+func editing(t *testing.T, editors ...string) (_ *session, settingsFile string) {
 	t.Helper()
 	stubs := make([]testenv.Stub, len(editors))
 	for i, name := range editors {
@@ -25,8 +22,6 @@ func editing(t *testing.T, editors ...string) (*session, string) {
 	return s, filepath.Join(testenv.SettingsHome(t), settingsRelativePath)
 }
 
-// The editor is handed the settings file itself, and the file and the directory
-// it sits in are brought into being for it.
 func TestConfigEditOpensTheSettingsFile(t *testing.T) {
 	s, path := editing(t, "gvim")
 	t.Setenv("VISUAL", "gvim")
@@ -37,9 +32,6 @@ func TestConfigEditOpensTheSettingsFile(t *testing.T) {
 	require.FileExists(t, path, "the settings file was not created")
 }
 
-// A variable is the words it holds: the first names the editor and the rest
-// reach it ahead of the path. Whitespace names nothing, so a $VISUAL holding
-// only that is read past as an unset one is.
 func TestConfigEditReadsTheEditorOutOfTheEnvironment(t *testing.T) {
 	tests := []struct {
 		name, visual, editor, asked string
@@ -63,8 +55,8 @@ func TestConfigEditReadsTheEditorOutOfTheEnvironment(t *testing.T) {
 
 func TestConfigEditKeepsAFileThatIsThere(t *testing.T) {
 	s := repository(t, testenv.Stub{Name: "gvim"})
-	body := directory("trees")
-	path := s.settings(body)
+	body := directorySetting("trees")
+	path := s.writeSettings(body)
 	t.Setenv("VISUAL", "gvim")
 
 	r := s.hands("config", "edit")
@@ -75,8 +67,6 @@ func TestConfigEditKeepsAFileThatIsThere(t *testing.T) {
 	require.Equal(t, body, string(held), "the settings file was written over")
 }
 
-// Nothing is created by a verb that goes on to refuse: the editor is resolved
-// first, so an environment naming none leaves no file behind.
 func TestConfigEditWithNoEditor(t *testing.T) {
 	for _, tt := range []struct{ name, visual, editor string }{
 		{"unset", "", ""},
@@ -95,11 +85,9 @@ func TestConfigEditWithNoEditor(t *testing.T) {
 	}
 }
 
-// A file work will not read is the one reason to reach for the editor, so this
-// is the one verb such a file does not stop: docs/references/cli.md#config.
 func TestConfigEditOpensAFileWorkWillNotRead(t *testing.T) {
 	s := repository(t, testenv.Stub{Name: "gvim"})
-	path := s.settings("[worktree]\ndirectry = \"oops\"\n")
+	path := s.writeSettings("[worktree]\ndirectry = \"oops\"\n")
 	t.Setenv("VISUAL", "gvim")
 
 	r := s.hands("config", "edit")
@@ -107,16 +95,13 @@ func TestConfigEditOpensAFileWorkWillNotRead(t *testing.T) {
 	r.came(t, result{Asked: []string{"gvim " + path}})
 }
 
-// The editor is left standing in the directory the settings file sits in:
-// docs/references/cli.md#handoff.
 func TestConfigEditHandsTheTerminalToTheEditorInTheSettingsDirectory(t *testing.T) {
-	// pwd -P rather than pwd, which the stand-in's shell answers out of a $PWD
-	// work's own chdir left stale.
+	// -P, because work's own chdir leaves a stale $PWD for a plain pwd to answer from.
 	s := repository(t, testenv.Stub{Name: "gvim", Shell: "pwd -P"})
 	path := filepath.Join(testenv.SettingsHome(t), settingsRelativePath)
 	t.Setenv("VISUAL", "gvim")
 
 	r := s.hands("config", "edit")
 
-	r.came(t, result{Out: resolved(t, filepath.Dir(path)) + "\n", Asked: []string{"gvim " + path}})
+	r.came(t, result{Out: withoutSymlinks(t, filepath.Dir(path)) + "\n", Asked: []string{"gvim " + path}})
 }

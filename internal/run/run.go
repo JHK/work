@@ -1,4 +1,4 @@
-// Package run spawns the command-line tools the adapters read their state from.
+// Package run spawns the command-line tools work reaches.
 package run
 
 import (
@@ -12,17 +12,13 @@ import (
 	"strings"
 )
 
-// Output runs bin in dir and returns its stdout, trimmed of the trailing
-// newline. A failing tool's first line of stderr becomes the message. The
-// command as it was run is said at info, which --log-level=info puts on stderr.
+// Output trims the trailing newlines. A failure names the command as it was run,
+// with the first line of its stderr.
 func Output(dir, bin string, args ...string) (string, error) {
 	return output(dir, false, bin, args...)
 }
 
-// InEnglish runs bin the way [Output] does, with the tool's own messages left
-// untranslated, for a caller that reads what came back rather than only handing
-// it on.
-func InEnglish(dir, bin string, args ...string) (string, error) {
+func OutputInEnglish(dir, bin string, args ...string) (string, error) {
 	return output(dir, true, bin, args...)
 }
 
@@ -48,9 +44,7 @@ func output(dir string, english bool, bin string, args ...string) (string, error
 	return strings.TrimRight(stdout.String(), "\n"), nil
 }
 
-// Command is bin as [Output] would run it, said the same way, for a caller that
-// has to reach the process itself: one that writes its stdin, or one that reads
-// its exit status apart.
+// Command also logs the command line.
 func Command(dir, bin string, args ...string) *exec.Cmd {
 	slog.Info(CommandLine(bin, args...))
 	cmd := exec.Command(bin, args...)
@@ -58,10 +52,7 @@ func Command(dir, bin string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// JSON runs bin the way [Output] does and reads what it answered with into a
-// value of type T. An answer that is not the JSON asked for is a refusal like
-// any other, and names the command that gave it.
-func JSON[T any](dir, bin string, args ...string) (T, error) {
+func OutputJSON[T any](dir, bin string, args ...string) (T, error) {
 	var v T
 	out, err := Output(dir, bin, args...)
 	if err != nil {
@@ -73,8 +64,6 @@ func JSON[T any](dir, bin string, args ...string) (T, error) {
 	return v, nil
 }
 
-// CommandLine is bin and its arguments as a shell would spell them, for whoever
-// has to run the same thing by hand.
 func CommandLine(bin string, args ...string) string {
 	if len(args) == 0 {
 		return bin
