@@ -4,7 +4,7 @@ Issues and specs for this repo live as beads in the `bd` tracker. Follow the `be
 
 ## Conventions
 
-- **Create**: `bd create "<title>" --body-file - -l needs-triage` with a heredoc body, or `fish -c 'bdd "<title>" "<description>"'`. Put acceptance criteria in `--acceptance`, not in the body. Set the type with `-t` (`task`, `bug`, `feature`, `epic`).
+- **Create**: `bd create "<title>" --body-file - -l needs-triage` with a heredoc body, or `fish -c 'bdd "<title>" "<description>"'`. Set the type with `-t` (`task`, `bug`, `feature`, `epic`).
 - **Read**: `bd show <id> --json --include-comments`.
 - **List**: `bd list --status open --json` with `--label`, `--exclude-label` and `--parent` filters. The agent queue is `bd ready --label ready-for-agent --exclude-type epic`.
 - **Parent / child**: `bd create ... --parent <epic-id>`.
